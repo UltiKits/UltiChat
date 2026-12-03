@@ -36,10 +36,9 @@ public class ChannelConfig extends AbstractConfigEntity {
     /**
      * The three channel formats earlier versions shipped, and wrote into every server's
      * {@code channels.yml} (taken from the shipped file and the default map at the module's initial
-     * commit, the only version either ever had). They were never applied, so an upgraded server
-     * holding one of them has never seen it: removing it from the file keeps that server's chat line
-     * exactly as it was and makes the file say so (UltiKits/UltiChat#16, #18). Two of them name no
-     * player at all. These old formats are ignored. An operator cannot deliberately choose one
+     * commit, the only version either ever had). The old templates stay in the file but are ignored
+     * at runtime, so those channels use the global chat format (UltiKits/UltiChat#16, #18).
+     * Two of them name no player at all. An operator cannot deliberately choose one
      * of these exact strings -- any change, even one character, makes a format count as custom.
      */
     static final Set<String> LEGACY_SHIPPED_FORMATS = Collections.unmodifiableSet(
