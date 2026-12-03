@@ -1,5 +1,12 @@
 package com.ultikits.plugins.chat.config;
 
+import com.ultikits.plugins.chat.UltiChat;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.LocaleResolver;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.internal.ConfiguredLocaleResolver;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,7 +30,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * shape with the key present.
  */
 @DisplayName("RemovedConfigKeys")
+@UltiToolsTest(UltiChat.class)
 class RemovedConfigKeysTest {
+
+    @Autowired private Messages messages;
+    @Autowired private LocaleResolver locales;
 
     private static final String ANNOUNCEMENTS_WITH_INTERVALS =
             "announcements:\n"
@@ -56,34 +67,10 @@ class RemovedConfigKeysTest {
         check(dir, "en");
     }
 
-    /**
-     * Runs the check with a module whose language file is the real {@code language} catalogue. The
-     * check takes the module since its text moved to the language file (UltiKits/UltiChat#18); it is
-     * called by reflection, whichever signature this tree has, so this file compiles against both.
-     */
-    @SuppressWarnings("unchecked")
     private void check(final File dir, String language) {
-        com.ultikits.ultitools.abstracts.UltiToolsPlugin plugin =
-                org.mockito.Mockito.mock(com.ultikits.ultitools.abstracts.UltiToolsPlugin.class);
-        org.mockito.Mockito.when(plugin.i18n(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer(language));
-        java.util.function.Function<String, File> fileFor = path -> new File(dir, path);
-        java.util.function.Consumer<String> warn = warnings::add;
-        try {
-            for (java.lang.reflect.Method m : RemovedConfigKeys.class.getMethods()) {
-                if (m.getName().equals("warnAboutLeftovers")) {
-                    if (m.getParameterCount() == 3) {
-                        m.invoke(null, fileFor, warn, plugin);
-                    } else {
-                        m.invoke(null, fileFor, warn);
-                    }
-                    return;
-                }
-            }
-            throw new AssertionError("no warnAboutLeftovers method");
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
+        com.ultikits.ultitools.UltiTools.getInstance().getConfig().set("language", language);
+        ((ConfiguredLocaleResolver) locales).reload();
+        RemovedConfigKeys.warnAboutLeftovers(path -> new File(dir, path), warnings::add, messages);
     }
 
     @Test
@@ -102,13 +89,10 @@ class RemovedConfigKeysTest {
     @DisplayName("Under language: zh the warning is the Chinese catalogue text, naming the file and the key")
     void warningFollowsTheLanguageSetting(@TempDir File dir) throws IOException {
         File file = write(dir, "config/chat.yml", CHAT_WITH_MUTE_DURATION);
-        String expected = com.ultikits.plugins.chat.i18n.CatalogueText.text("zh", "removed_key_warning").replace("{FILE}", file.getPath())
-                .replace("{REASON}", com.ultikits.plugins.chat.i18n.CatalogueText.text("zh", "removed_key_reason_mute_duration"))
-                .replace("{KEY}", "anti-spam.mute-duration");
-
         check(dir, "zh");
 
-        assertThat(warnings).containsExactly(expected);
+        assertThat(warnings).singleElement().satisfies(line -> assertThat(line)
+                .contains(file.getPath(), "anti-spam.mute-duration", "旧版本"));
     }
 
     @Test

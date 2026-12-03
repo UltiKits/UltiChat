@@ -1,12 +1,14 @@
 package com.ultikits.plugins.chat.service;
 
 import com.ultikits.plugins.chat.config.ChannelConfig;
-import com.ultikits.plugins.chat.UltiChat;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
@@ -23,9 +25,8 @@ public class ChannelService {
     @Autowired
     private ChannelConfig config;
 
-    /** The module, whose language file gives the move notice its text (UltiKits/UltiChat#45). */
     @Autowired
-    private UltiToolsPlugin plugin;
+    private Messages messages;
 
     private final Map<UUID, String> playerChannels = new ConcurrentHashMap<>();
 
@@ -91,9 +92,8 @@ public class ChannelService {
             Player player = Bukkit.getPlayer(assignment.getKey());
             if (player != null) {
                 // One pass: a channel name is the operator's own text, shown as written.
-                player.sendMessage(ChatColor.translateAlternateColorCodes('&', UltiChat.fillOnce(
-                        plugin.i18n("channel_removed_moved"),
-                        "{0}", current, "{1}", getChannelDisplayName(target))));
+                messages.send(player, messages.key("chat.channel.removed.moved"), Arg.string("channel", current),
+                        Arg.component("display", LegacyConfigText.sectionText(getChannelDisplayName(target, player))));
             }
         }
     }
@@ -149,7 +149,26 @@ public class ChannelService {
         if (displayName == null) {
             return channel;
         }
-        return ChatColor.translateAlternateColorCodes('&', displayName.toString());
+        return LegacyConfigText.sectionTemplate(displayName.toString());
+    }
+
+    public String getChannelDisplayName(String channel, Audience viewer) {
+        String key = builtInDisplayKey(channel);
+        return key == null ? getChannelDisplayName(channel) : LegacyComponentSerializer.legacySection()
+                .serialize(messages.render(messages.key(key), viewer));
+    }
+
+    public String builtInDisplayKey(String channel) {
+        Map<String, Object> definition = getChannelDef(channel);
+        if (definition == null || !ChannelConfig.hasBuiltInDisplayName(channel, definition.get("display-name"))) {
+            return null;
+        }
+        return switch (channel) {
+            case "global" -> "chat.defaults.channel.global";
+            case "local" -> "chat.defaults.channel.local";
+            case "staff" -> "chat.defaults.channel.staff";
+            default -> throw new IllegalStateException("Unknown built-in channel: " + channel);
+        };
     }
 
     /**
@@ -157,9 +176,8 @@ public class ChannelService {
      * <p>
      * Returns {@code null} -- "use the global format with the display name in front" -- when the
      * channel does not exist or sets no {@code format:}. Otherwise returns the format as written;
-     * {@code {display}} in it stands for the channel's display name. A format earlier versions shipped
-     * is removed from the file when the module starts ({@code ChannelConfig#materializeText}), so the
-     * file and the chat line agree (UltiKits/UltiChat#18).
+     * {@code {display}} in it stands for the channel's display name. Historical formats that were
+     * previously removed on startup are ignored without rewriting the file (UltiKits/UltiChat#18).
      *
      * @param channel the channel name
      * @return the channel's own format, or {@code null}
@@ -181,7 +199,7 @@ public class ChannelService {
             return null;
         }
         Object format = def.get("format");
-        if (format == null) {
+        if (format == null || ChannelConfig.isLegacyShippedFormat(format)) {
             return null;
         }
         return format.toString();

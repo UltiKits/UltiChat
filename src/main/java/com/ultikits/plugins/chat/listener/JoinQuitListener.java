@@ -2,11 +2,16 @@ package com.ultikits.plugins.chat.listener;
 
 import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.config.ChatConfig;
+import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,6 +20,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.List;
+import java.time.Duration;
 
 /**
  * Handles custom join/quit messages, welcome messages, titles, and first-join broadcasts.
@@ -26,16 +32,18 @@ public class JoinQuitListener implements Listener {
     @Autowired
     private ChatConfig config;
 
+    @Autowired
+    private Messages messages;
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
         // Custom join message
         if (config.isJoinMessageEnabled()) {
-            String joinMsg = config.getJoinMessageFormat();
-            joinMsg = parsePlaceholders(player, joinMsg);
-            joinMsg = colorize(joinMsg);
-            event.setJoinMessage(joinMsg);
+            event.joinMessage(config.hasBuiltInJoinMessage()
+                    ? sharedPlayerText("chat.defaults.join", player)
+                    : colorize(parsePlaceholders(player, config.getJoinMessageFormat())));
         }
 
         // Welcome message lines
@@ -51,10 +59,11 @@ public class JoinQuitListener implements Listener {
         // First join broadcast
         if (!player.hasPlayedBefore()) {
             String firstJoinMsg = config.getFirstJoinMessage();
-            if (firstJoinMsg != null && !firstJoinMsg.isEmpty()) {
+            if (config.hasBuiltInFirstJoinMessage()) {
+                Bukkit.broadcast(sharedPlayerText("chat.defaults.first.join", player));
+            } else if (firstJoinMsg != null && !firstJoinMsg.isEmpty()) {
                 firstJoinMsg = parsePlaceholders(player, firstJoinMsg);
-                firstJoinMsg = colorize(firstJoinMsg);
-                Bukkit.broadcastMessage(firstJoinMsg);
+                Bukkit.broadcast(colorize(firstJoinMsg));
             }
         }
     }
@@ -66,34 +75,42 @@ public class JoinQuitListener implements Listener {
         }
 
         Player player = event.getPlayer();
-        String quitMsg = config.getQuitMessageFormat();
-        quitMsg = parsePlaceholders(player, quitMsg);
-        quitMsg = colorize(quitMsg);
-        event.setQuitMessage(quitMsg);
+        event.quitMessage(config.hasBuiltInQuitMessage()
+                ? sharedPlayerText("chat.defaults.quit", player)
+                : colorize(parsePlaceholders(player, config.getQuitMessageFormat())));
+    }
+
+    private Component sharedPlayerText(String key, Player player) {
+        return messages.shared(Text.of(messages.key(key), Arg.string("player", player.getName())));
     }
 
     private void sendWelcomeMessage(Player player) {
+        if (config.hasBuiltInWelcomeLines()) {
+            messages.send(player, messages.key("chat.defaults.welcome.divider"));
+            messages.send(player, messages.key("chat.defaults.welcome.greeting"), Arg.string("player", player.getName()));
+            messages.send(player, messages.key("chat.defaults.welcome.population"),
+                    Arg.string("online", String.valueOf(Bukkit.getOnlinePlayers().size())),
+                    Arg.string("maximum", String.valueOf(Bukkit.getMaxPlayers())));
+            messages.send(player, messages.key("chat.defaults.welcome.divider"));
+            return;
+        }
         List<String> welcomeLines = config.getWelcomeLines();
         if (welcomeLines == null) {
             return;
         }
         for (String line : welcomeLines) {
             line = parsePlaceholders(player, line);
-            line = colorize(line);
-            player.sendMessage(line);
+            player.sendMessage(colorize(line));
         }
     }
 
     private void sendWelcomeTitle(Player player) {
-        String title = config.getTitleMain();
-        String subtitle = config.getTitleSub();
-
-        title = parsePlaceholders(player, title);
-        subtitle = parsePlaceholders(player, subtitle);
-        title = colorize(title);
-        subtitle = colorize(subtitle);
-
-        player.sendTitle(title, subtitle, 10, 70, 20);
+        Component title = config.hasBuiltInTitleMain()
+                ? messages.render(messages.key("chat.defaults.welcome.title"), player)
+                : colorize(parsePlaceholders(player, config.getTitleMain()));
+        Component subtitle = colorize(parsePlaceholders(player, config.getTitleSub()));
+        player.showTitle(Title.title(title, subtitle,
+                Title.Times.times(Duration.ofMillis(500), Duration.ofMillis(3500), Duration.ofSeconds(1))));
     }
 
     /**
@@ -131,10 +148,7 @@ public class JoinQuitListener implements Listener {
         return filled.replace(DISPLAY_NAME_MARKER, player.getDisplayName());
     }
 
-    String colorize(String text) {
-        if (text == null) {
-            return "";
-        }
-        return ChatColor.translateAlternateColorCodes('&', text);
+    Component colorize(String text) {
+        return text == null ? Component.empty() : LegacyConfigText.sectionText(LegacyConfigText.sectionTemplate(text));
     }
 }

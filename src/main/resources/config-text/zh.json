@@ -1,0 +1,18 @@
+{
+  "config_announcement_chat_prefix": "&6[公告] &f",
+  "config_announcement_chat_messages": "欢迎！输入 /help 获取帮助。\n请遵守服务器规则！",
+  "config_announcement_bossbar_messages": "&e欢迎来到服务器！",
+  "config_announcement_title_messages": "&6欢迎！||&7祝你玩得愉快",
+  "config_join_message_format": "&a[+] &e%player_name% &7加入了服务器",
+  "config_quit_message_format": "&c[-] &e%player_name% &7离开了服务器",
+  "config_welcome_lines": "&7========================================\n&6欢迎，&e%player_name%&6！\n&7在线：&f%online_players%&7/&f%max_players%\n&7========================================",
+  "config_join_title_main": "&6欢迎回来",
+  "config_first_join_message": "&6欢迎新玩家 &e%player_name%&6！",
+  "config_channel_global_display_name": "&f[全局]",
+  "config_channel_local_display_name": "&a[本地]",
+  "config_channel_staff_display_name": "&c[管理]",
+  "config_autoreply_server_ip_keyword": "服务器IP",
+  "config_autoreply_server_ip_response": "服务器地址：play.example.com",
+  "config_autoreply_rules_info_keyword": "规则",
+  "config_autoreply_rules_info_response": "请输入 /rules 查看服务器规则。"
+}

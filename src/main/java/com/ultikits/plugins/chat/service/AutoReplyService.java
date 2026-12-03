@@ -4,6 +4,7 @@ import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.config.EntryPresence;
+import com.ultikits.ultitools.text.LocaleResolver;
 
 import java.io.IOException;
 import java.util.*;
@@ -25,6 +26,9 @@ public class AutoReplyService {
 
     @Autowired
     private AutoReplyConfig config;
+
+    @Autowired
+    private LocaleResolver locales;
 
     private final Map<String, Pattern> patternCache = new ConcurrentHashMap<>();
 
@@ -67,7 +71,7 @@ public class AutoReplyService {
      * (UltiKits/UltiChat#29).
      * <p>
      * {@link #findMatch(String)} iterates that map on a chat thread -- {@code AutoReplyListener}
-     * handles {@code AsyncPlayerChatEvent} -- while a {@code /uchat autoreply} command mutates it on
+     * handles the asynchronous Paper chat event -- while a {@code /uchat autoreply} command mutates it on
      * the main thread. A rollback is the case that makes this matter: it empties the map and refills
      * it, so an unguarded reader would see an empty rule set, or a
      * {@link java.util.ConcurrentModificationException} thrown out of a {@code MONITOR} listener.
@@ -105,17 +109,16 @@ public class AutoReplyService {
                     continue;
                 }
 
-                Object keywordObj = rule.get("keyword");
-                if (keywordObj == null) {
-                    continue;
-                }
-                String keyword = keywordObj.toString();
-
                 String mode = getMode(rule);
                 boolean caseSensitive = isCaseSensitive(rule);
-
-                if (matches(message, keyword, mode, caseSensitive)) {
-                    return entry;
+                if (AutoReplyConfig.isBuiltInRule(entry.getKey(), rule)) {
+                    if (AutoReplyConfig.builtInKeywords(entry.getKey(), locales.forced(), locales.fallback()).stream()
+                            .anyMatch(keyword -> matches(message, keyword, mode, caseSensitive))) {
+                        return new AbstractMap.SimpleImmutableEntry<>(entry.getKey(), new LinkedHashMap<>(rule));
+                    }
+                } else if (rule.get("keyword") != null
+                        && matches(message, rule.get("keyword").toString(), mode, caseSensitive)) {
+                    return new AbstractMap.SimpleImmutableEntry<>(entry.getKey(), new LinkedHashMap<>(rule));
                 }
             }
 

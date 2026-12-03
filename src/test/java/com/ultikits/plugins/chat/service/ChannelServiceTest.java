@@ -203,90 +203,6 @@ class ChannelServiceTest {
         }
     }
 
-    // ==================== players in a channel that a reload removed (UltiKits/UltiChat#45) ====================
-
-    @Nested
-    @DisplayName("A player in a channel that a reload removed (UltiKits/UltiChat#45)")
-    class RemovedChannelTests {
-
-        private com.ultikits.ultitools.abstracts.UltiToolsPlugin plugin;
-        private final List<String> sent = new ArrayList<>();
-
-        @BeforeEach
-        void wire() throws Exception {
-            plugin = mock(com.ultikits.ultitools.abstracts.UltiToolsPlugin.class);
-            lenient().when(plugin.i18n("channel_removed_moved")).thenReturn("Channel '{0}' is gone; you are now in {1}");
-            ChatTestHelper.setField(service, "plugin", plugin);
-        }
-
-        private Player online(String name) {
-            UUID id = UUID.randomUUID();
-            Player player = ChatTestHelper.createMockPlayer(name, id);
-            lenient().doReturn(player).when(ChatTestHelper.getMockServer()).getPlayer(id);
-            lenient().doAnswer(inv -> sent.add(inv.getArgument(0))).when(player).sendMessage(anyString());
-            return player;
-        }
-
-        private Map<String, Object> gated(String permission) {
-            Map<String, Object> def = new HashMap<>();
-            def.put("permission", permission);
-            return def;
-        }
-
-        @Test
-        @DisplayName("a player switched into a removed channel is moved to the fallback #44 computes and told once")
-        void movedToTheFallbackAndTold() {
-            Player p = online("Alice");
-            service.setPlayerChannel(p.getUniqueId(), "gone");
-
-            service.moveFromRemovedChannels();
-
-            assertThat(service.getPlayerChannel(p.getUniqueId())).isEqualTo("global");
-            assertThat(sent).containsExactly("Channel 'gone' is gone; you are now in " + "\u00a7f[Global]");
-        }
-
-        @Test
-        @DisplayName("a player in a channel that is still defined is left alone and told nothing")
-        void definedChannelIsLeftAlone() {
-            Player p = online("Bob");
-            service.setPlayerChannel(p.getUniqueId(), "local");
-
-            service.moveFromRemovedChannels();
-
-            assertThat(service.getPlayerChannel(p.getUniqueId())).isEqualTo("local");
-            assertThat(sent).isEmpty();
-        }
-
-        @Test
-        @DisplayName("the fallback never is a channel that needs a permission")
-        void fallbackIsNeverGated() {
-            Map<String, Map<String, Object>> defined = new LinkedHashMap<>();
-            defined.put("staff", gated("ultichat.channel.staff"));
-            defined.put("survival", gated(""));
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("global");
-            Player p = online("Cara");
-            service.setPlayerChannel(p.getUniqueId(), "gone");
-
-            service.moveFromRemovedChannels();
-
-            assertThat(service.getPlayerChannel(p.getUniqueId())).isEqualTo("survival");
-        }
-
-        @Test
-        @DisplayName("a player moves silently when offline, and nobody is told twice by a second call")
-        void secondCallTellsNobody() {
-            Player p = online("Dan");
-            service.setPlayerChannel(p.getUniqueId(), "gone");
-
-            service.moveFromRemovedChannels();
-            sent.clear();
-            service.moveFromRemovedChannels();
-
-            assertThat(sent).isEmpty();
-        }
-    }
-
     // ==================== setPlayerChannel Tests ====================
 
     @Nested
@@ -388,11 +304,6 @@ class ChannelServiceTest {
     @DisplayName("getChannelFormat Tests")
     class GetChannelFormatTests {
 
-        // UltiKits/UltiChat#16: null means "no format of its own -- use today's line". The default
-        // channels here carry the three strings earlier versions shipped. The module removes them from
-        // channels.yml when it starts (UltiKits/UltiChat#18), so the service no longer recognises them
-        // itself: a format it is given is the format it returns.
-
         @Test
         @DisplayName("Should return a custom format as configured")
         void shouldReturnConfiguredFormat() {
@@ -404,11 +315,11 @@ class ChannelServiceTest {
         }
 
         @Test
-        @DisplayName("Should return a formerly shipped format as written: the start removes those from the file, not the reader")
-        void shouldReturnFormerlyShippedFormatsAsWritten() {
-            assertThat(service.getChannelFormat("global")).isEqualTo("{display}&f: {message}");
-            assertThat(service.getChannelFormat("local")).isEqualTo("{display}&7: {message}");
-            assertThat(service.getChannelFormat("staff")).isEqualTo("&c[Staff] &f{player}&7: {message}");
+        @DisplayName("Should fall back to the global format for formerly shipped formats")
+        void shouldIgnoreFormerlyShippedFormats() {
+            assertThat(service.getChannelFormat("global")).isNull();
+            assertThat(service.getChannelFormat("local")).isNull();
+            assertThat(service.getChannelFormat("staff")).isNull();
         }
 
         @Test

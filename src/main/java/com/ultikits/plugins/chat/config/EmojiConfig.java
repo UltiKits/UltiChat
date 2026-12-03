@@ -14,10 +14,10 @@ import java.util.Map;
 @ConfigEntity("config/emojis.yml")
 public class EmojiConfig extends AbstractConfigEntity {
 
-    @ConfigEntry(path = "emojis.enabled", comment = "Enable emoji shortcodes / 启用表情符号")
+    @ConfigEntry(path = "emojis.enabled", comment = "{chat.config.comment.emojis.enabled}", previousComments = "Enable emoji shortcodes / 启用表情符号")
     private boolean enabled = true;
 
-    @ConfigEntry(path = "emojis.mappings", comment = "Emoji shortcode mappings / 表情符号映射")
+    @ConfigEntry(path = "emojis.mappings", comment = "{chat.config.comment.emojis.mappings}", previousComments = "Emoji shortcode mappings / 表情符号映射")
     private Map<String, String> mappings = new HashMap<String, String>() {{
         put(":heart:", "\u2764");
         put(":star:", "\u2605");

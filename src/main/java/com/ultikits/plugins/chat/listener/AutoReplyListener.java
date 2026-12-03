@@ -2,17 +2,19 @@ package com.ultikits.plugins.chat.listener;
 
 import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.plugins.chat.service.AutoReplyService;
+import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.annotations.Scheduled;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.text.Messages;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.bukkit.plugin.Plugin;
 
 import java.util.List;
 import java.util.Map;
@@ -56,8 +58,15 @@ public class AutoReplyListener implements Listener {
     @Autowired
     private AutoReplyService autoReplyService;
 
+    @Autowired
+    private Scheduler scheduler;
+
+    @Autowired
+    private Messages messages;
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onPlayerChat(AsyncPlayerChatEvent event) {
+    public void onPlayerChat(AsyncChatEvent event) {
+        String matchingText = LegacyChatMessage.matchingText(event);
         if (!config.isEnabled()) {
             return;
         }
@@ -72,7 +81,7 @@ public class AutoReplyListener implements Listener {
             return;
         }
 
-        Map.Entry<String, Map<String, Object>> match = autoReplyService.findMatch(event.getMessage());
+        Map.Entry<String, Map<String, Object>> match = autoReplyService.findMatch(matchingText);
         if (match == null) {
             return;
         }
@@ -83,7 +92,11 @@ public class AutoReplyListener implements Listener {
             return;
         }
 
-        sendResponse(player, rule);
+        if (AutoReplyConfig.isBuiltInRule(match.getKey(), rule)) {
+            messages.send(player, messages.key(AutoReplyConfig.builtInResponseKey(match.getKey())));
+        } else {
+            sendResponse(player, rule);
+        }
         executeCommands(player, autoReplyService.getCommands(rule));
 
         // Always written, unconditionally -- no connection or session check, matching
@@ -150,23 +163,16 @@ public class AutoReplyListener implements Listener {
         if (commands.isEmpty()) {
             return;
         }
-        Plugin bukkitPlugin = Bukkit.getPluginManager().getPlugin("UltiTools");
-        if (bukkitPlugin == null) {
-            return;
-        }
-        Bukkit.getScheduler().runTask(bukkitPlugin, new Runnable() {
-            @Override
-            public void run() {
-                for (String cmd : commands) {
-                    String formatted = cmd.replace("{player}", player.getName());
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formatted);
-                }
+        scheduler.global().run(() -> {
+            for (String cmd : commands) {
+                String formatted = cmd.replace("{player}", player.getName());
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formatted);
             }
         });
     }
 
-    private String formatMessage(String message, Player player) {
+    private Component formatMessage(String message, Player player) {
         String formatted = message.replace("{player}", player.getName());
-        return ChatColor.translateAlternateColorCodes('&', formatted);
+        return LegacyConfigText.text(formatted);
     }
 }

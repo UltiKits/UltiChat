@@ -36,42 +36,11 @@ class AntiSpamServiceTest {
 
         service = new AntiSpamService();
         ChatTestHelper.setField(service, "config", config);
-        // The refusals come from the language file (UltiKits/UltiChat#18): the module answers from
-        // the real zh catalogue. A tree whose service has no plugin field yet is left as it is, so the
-        // same tests run before and after the change.
-        plugin = org.mockito.Mockito.mock(com.ultikits.ultitools.abstracts.UltiToolsPlugin.class);
-        org.mockito.Mockito.when(plugin.i18n(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("zh"));
-        try {
-            ChatTestHelper.setField(service, "plugin", plugin);
-        } catch (NoSuchFieldException absent) {
-            // the service does not read the language file yet
-        }
     }
 
-    /** The refusal texts under language: zh, as the language file gives them. */
-    private static final String ZH_COOLDOWN = catalogueOrMissing("spam_cooldown");
-    private static final String ZH_DUPLICATE = catalogueOrMissing("spam_duplicate");
-    private static final String ZH_CAPS = catalogueOrMissing("spam_caps");
-
-    private static String catalogueOrMissing(String key) {
-        String text = com.ultikits.plugins.chat.i18n.CatalogueText.entries("zh").get(key);
-        return text == null ? "<lang/zh has no " + key + ">" : text;
-    }
-
-    private com.ultikits.ultitools.abstracts.UltiToolsPlugin plugin;
-
-    @Test
-    @DisplayName("Under language: en each refusal is the English catalogue text (UltiKits/UltiChat#18)")
-    void refusalsFollowTheLanguageSetting() throws Exception {
-        org.mockito.Mockito.when(plugin.i18n(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
-        Player player = createPlayer();
-        service.recordMessage(player.getUniqueId(), "hello");
-
-        assertThat(service.checkSpam(player, "hello again"))
-                .isEqualTo(com.ultikits.plugins.chat.i18n.CatalogueText.text("en", "spam_cooldown"));
-    }
+    private static final AntiSpamService.Refusal COOLDOWN = new AntiSpamService.Refusal("chat.spam.cooldown", null);
+    private static final AntiSpamService.Refusal DUPLICATE = new AntiSpamService.Refusal("chat.spam.duplicate", null);
+    private static final AntiSpamService.Refusal CAPS = new AntiSpamService.Refusal("chat.spam.caps", null);
 
     @AfterEach
     void tearDown() throws Exception {
@@ -150,8 +119,8 @@ class AntiSpamServiceTest {
             Map<UUID, Long> lastMessageTime = (Map<UUID, Long>) ChatTestHelper.getField(service, "lastMessageTime");
             lastMessageTime.put(playerId, System.currentTimeMillis());
 
-            String reason = service.checkSpam(player, "too fast");
-            assertThat(reason).isEqualTo(ZH_COOLDOWN);
+            AntiSpamService.Refusal reason = service.checkSpam(player, "too fast");
+            assertThat(reason).isEqualTo(COOLDOWN);
         }
 
         @Test
@@ -165,7 +134,7 @@ class AntiSpamServiceTest {
             // Set last message to 3 seconds ago (cooldown is 2s)
             lastMessageTime.put(playerId, System.currentTimeMillis() - 3000);
 
-            String reason = service.checkSpam(player, "allowed now");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "allowed now");
             assertThat(reason).isNull();
         }
 
@@ -173,7 +142,7 @@ class AntiSpamServiceTest {
         @DisplayName("should allow first message from player")
         void shouldAllowFirstMessage() {
             Player player = createPlayer();
-            String reason = service.checkSpam(player, "first message");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "first message");
             assertThat(reason).isNull();
         }
 
@@ -189,7 +158,7 @@ class AntiSpamServiceTest {
             lastMessageTime.put(playerId, System.currentTimeMillis());
 
             // 0 second cooldown means message is never too fast
-            String reason = service.checkSpam(player, "immediate");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "immediate");
             assertThat(reason).isNull();
         }
     }
@@ -220,8 +189,8 @@ class AntiSpamServiceTest {
             recordCopies(player.getUniqueId(), "spam", 3);
             config.setAntiSpamCooldown(0);
 
-            String reason = service.checkSpam(player, "spam");
-            assertThat(reason).isEqualTo(ZH_DUPLICATE);
+            AntiSpamService.Refusal reason = service.checkSpam(player, "spam");
+            assertThat(reason).isEqualTo(DUPLICATE);
         }
 
         @Test
@@ -232,7 +201,7 @@ class AntiSpamServiceTest {
             recordCopies(player.getUniqueId(), "spam", 2);
             config.setAntiSpamCooldown(0);
 
-            String reason = service.checkSpam(player, "spam");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "spam");
             assertThat(reason).isNull();
         }
 
@@ -246,7 +215,7 @@ class AntiSpamServiceTest {
             recordCopies(playerId, "message3", 1);
             config.setAntiSpamCooldown(0);
 
-            String reason = service.checkSpam(player, "message4");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "message4");
             assertThat(reason).isNull();
         }
 
@@ -254,7 +223,7 @@ class AntiSpamServiceTest {
         @DisplayName("should handle no recent messages entry")
         void shouldHandleNoRecentMessagesEntry() {
             Player player = createPlayer();
-            String reason = service.checkSpam(player, "hello");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "hello");
             assertThat(reason).isNull();
         }
 
@@ -266,7 +235,7 @@ class AntiSpamServiceTest {
             config.setAntiSpamMaxDuplicate(0);
             config.setAntiSpamCooldown(0);
 
-            String reason = service.checkSpam(player, "spam");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "spam");
             // maxDuplicate <= 0 means duplicate check is disabled
             assertThat(reason).isNull();
         }
@@ -314,7 +283,7 @@ class AntiSpamServiceTest {
             service.recordMessage(playerId, "spam");
             service.recordMessage(playerId, "spam");
 
-            assertThat(service.checkSpam(player, "spam")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "spam")).isEqualTo(DUPLICATE);
         }
 
         /** Replaces the service's clock with a hand-set one; returns the cell that holds "now". */
@@ -346,13 +315,13 @@ class AntiSpamServiceTest {
             // threshold of 2 the same repeat is refused. Without this the null above could also
             // mean "duplicate detection stopped working".
             config.setAntiSpamMaxDuplicate(2);
-            assertThat(service.checkSpam(player, "spam")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "spam")).isEqualTo(DUPLICATE);
 
             // Window 0, the declared default: no time limit, exactly the count-only rule of before --
             // the same history, with its copy older than a second, trips the threshold of 3 again.
             config.setAntiSpamMaxDuplicate(3);
             config.setAntiSpamDuplicateWindow(0);
-            assertThat(service.checkSpam(player, "spam")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "spam")).isEqualTo(DUPLICATE);
         }
 
         @Test
@@ -369,7 +338,7 @@ class AntiSpamServiceTest {
             service.recordMessage(playerId, "spam");
 
             now[0] += 2000L;
-            assertThat(service.checkSpam(player, "spam")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "spam")).isEqualTo(DUPLICATE);
             now[0] += 1L;
             assertThat(service.checkSpam(player, "spam")).isNull();
         }
@@ -392,7 +361,7 @@ class AntiSpamServiceTest {
             service.recordMessage(playerId, "spam");
             service.recordMessage(playerId, "spam");
             // Retained: spam, spam, spam.
-            assertThat(service.checkSpam(player, "spam")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "spam")).isEqualTo(DUPLICATE);
         }
     }
 
@@ -409,8 +378,8 @@ class AntiSpamServiceTest {
         void shouldDetectExcessiveCaps() {
             // 70% limit, 100% caps in a 10-char message
             Player player = createPlayer();
-            String reason = service.checkSpam(player, "HELLOWORLD");
-            assertThat(reason).isEqualTo(ZH_CAPS);
+            AntiSpamService.Refusal reason = service.checkSpam(player, "HELLOWORLD");
+            assertThat(reason).isEqualTo(CAPS);
         }
 
         @Test
@@ -418,7 +387,7 @@ class AntiSpamServiceTest {
         void shouldAllowAcceptableCapsRatio() {
             Player player = createPlayer();
             // 2/10 = 20% caps, below 70%
-            String reason = service.checkSpam(player, "HEllo worl");
+            AntiSpamService.Refusal reason = service.checkSpam(player, "HEllo worl");
             assertThat(reason).isNull();
         }
     }
@@ -646,7 +615,7 @@ class AntiSpamServiceTest {
 
             assertThat(service.checkSpam(createPlayerWithId(playerId), "world"))
                     .as("the cooldown from before the gap still applies; a reconnect did not reset it")
-                    .isEqualTo(ZH_COOLDOWN);
+                    .isEqualTo(COOLDOWN);
         }
 
         @Test
@@ -712,7 +681,7 @@ class AntiSpamServiceTest {
 
             assertThat(service.checkSpam(createPlayerWithId(playerId), "spam"))
                     .as("'no time limit' must remain true for any gap a real player could produce")
-                    .isEqualTo(ZH_DUPLICATE);
+                    .isEqualTo(DUPLICATE);
         }
 
         @Test
@@ -759,7 +728,7 @@ class AntiSpamServiceTest {
 
             assertThat(service.checkSpam(createPlayerWithId(playerId), "spam"))
                     .as("the inclusive window comparison still counts a copy exactly 600 000 ms old")
-                    .isEqualTo(ZH_DUPLICATE);
+                    .isEqualTo(DUPLICATE);
             assertThat(retained(playerId)).as("and nothing evicted the history").hasSize(3);
 
             now[0] += 1L;
@@ -826,7 +795,7 @@ class AntiSpamServiceTest {
             now[0] += 59_999L;
             assertThat(service.checkSpam(createPlayerWithId(playerId), "world"))
                     .as("control: one millisecond before the cooldown ends it still blocks")
-                    .isEqualTo(ZH_COOLDOWN);
+                    .isEqualTo(COOLDOWN);
 
             now[0] += 1L;
             assertThat(service.checkSpam(createPlayerWithId(playerId), "world")).isNull();
@@ -1008,7 +977,7 @@ class AntiSpamServiceTest {
             service.recordMessage(player.getUniqueId(), "hello");
 
             // Immediate second message should trigger cooldown
-            assertThat(service.checkSpam(player, "world")).isEqualTo(ZH_COOLDOWN);
+            assertThat(service.checkSpam(player, "world")).isEqualTo(COOLDOWN);
         }
 
         @Test
@@ -1024,8 +993,8 @@ class AntiSpamServiceTest {
             service.recordMessage(playerId, "spam");
 
             // 4th "spam" should be detected as duplicate
-            String reason = service.checkSpam(player, "spam");
-            assertThat(reason).isEqualTo(ZH_DUPLICATE);
+            AntiSpamService.Refusal reason = service.checkSpam(player, "spam");
+            assertThat(reason).isEqualTo(DUPLICATE);
         }
 
         @Test
@@ -1040,11 +1009,11 @@ class AntiSpamServiceTest {
             service.recordMessage(playerId, "SPAMSPAM");
             service.recordMessage(playerId, "SPAMSPAM");
 
-            assertThat(service.checkSpam(player, "SPAMSPAM")).isEqualTo(ZH_COOLDOWN);
+            assertThat(service.checkSpam(player, "SPAMSPAM")).isEqualTo(COOLDOWN);
 
             // Cooldown off: duplicate is reported before caps.
             config.setAntiSpamCooldown(0);
-            assertThat(service.checkSpam(player, "SPAMSPAM")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "SPAMSPAM")).isEqualTo(DUPLICATE);
         }
 
         @Test
@@ -1087,7 +1056,7 @@ class AntiSpamServiceTest {
             service.recordMessage(playerId, "spam");
             service.recordMessage(playerId, "spam");
             service.recordMessage(playerId, "spam");
-            assertThat(service.checkSpam(player, "spam")).isEqualTo(ZH_DUPLICATE);
+            assertThat(service.checkSpam(player, "spam")).isEqualTo(DUPLICATE);
 
             assertThat(service.checkSpam(player, "something else")).isNull();
         }
@@ -1098,7 +1067,7 @@ class AntiSpamServiceTest {
             Player player = createPlayer();
             config.setAntiSpamCooldown(0);
 
-            assertThat(service.checkSpam(player, "HELLOWORLD")).isEqualTo(ZH_CAPS);
+            assertThat(service.checkSpam(player, "HELLOWORLD")).isEqualTo(CAPS);
 
             assertThat(service.checkSpam(player, "hello world")).isNull();
         }

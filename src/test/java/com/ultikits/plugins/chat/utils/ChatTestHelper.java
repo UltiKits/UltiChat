@@ -45,7 +45,6 @@ public final class ChatTestHelper {
         mockPlugin = mock(UltiChat.class);
         mockLogger = mock(PluginLogger.class);
         lenient().when(mockPlugin.getLogger()).thenReturn(mockLogger);
-        lenient().when(mockPlugin.i18n(anyString())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(mockPlugin.getDataOperator(any())).thenReturn(mock(DataOperator.class));
 
         // What fixes the mention-sound tests is the pom.xml test dependency on

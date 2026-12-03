@@ -532,7 +532,15 @@ final class I18nSourceScanner {
         @Override
         public Void visitMethodInvocation(MethodInvocationTree node, Void p) {
             String name = simpleName(node.getMethodSelect());
-            if (name != null && KEY_METHODS.contains(name)) {
+            String method = node.getMethodSelect().toString();
+            if ("messages.key".equals(method) && node.getArguments().size() == 1
+                    && (methods.peek() == null || !methods.peek().getName().contentEquals("log"))) {
+                addSite(SiteKind.CALL, line(node), node.getArguments().getFirst(), false);
+            } else if ("ChatText.log".equals(method) && node.getArguments().size() >= 2) {
+                addSite(SiteKind.CALL, line(node), node.getArguments().get(1), false);
+            } else if ("addReloadWarning".equals(method) && node.getArguments().size() == 2) {
+                addSite(SiteKind.CALL, line(node), node.getArguments().getFirst(), false);
+            } else if (name != null && KEY_METHODS.contains(name)) {
                 List<? extends ExpressionTree> args = node.getArguments();
                 if (args.size() == 1 || args.size() == 2) {
                     ExpressionTree key = args.get(args.size() - 1);
@@ -545,6 +553,14 @@ final class I18nSourceScanner {
                 }
             }
             return super.visitMethodInvocation(node, p);
+        }
+
+        @Override
+        public Void visitNewClass(com.sun.source.tree.NewClassTree node, Void p) {
+            if ("Refusal".equals(node.getIdentifier().toString()) && !node.getArguments().isEmpty()) {
+                addSite(SiteKind.CALL, line(node), node.getArguments().getFirst(), false);
+            }
+            return super.visitNewClass(node, p);
         }
 
         @Override
@@ -571,7 +587,12 @@ final class I18nSourceScanner {
                     if (!empty) {
                         addSite(SiteKind.COMMAND_DESCRIPTION, line(a), value, false);
                     }
-                } else if ("ConfigEntry".equals(type) && "comment".equals(element)) {
+                } else if ("ConfigEntry".equals(type) && ("comment".equals(element) || "previousComments".equals(element))) {
+                    if ("comment".equals(element) && value instanceof LiteralTree literal && literal.getValue() instanceof String text
+                            && text.startsWith("{chat.") && text.endsWith("}")) {
+                        out.sites.add(new KeySite(SiteKind.CALL, line(a), text.substring(1, text.length() - 1),
+                                text, false));
+                    }
                     String owner = classNames.peek();
                     final ConfigSite site = new ConfigSite(owner == null || owner.isEmpty() ? null : owner,
                             currentField, node.getAnnotationType().toString(), currentFieldHasFullName);

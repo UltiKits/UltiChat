@@ -3,12 +3,16 @@ package com.ultikits.plugins.chat.service;
 import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.commands.ChatAdminCommands;
 import com.ultikits.plugins.chat.config.AutoReplyConfig;
-import com.ultikits.plugins.chat.i18n.CatalogueText;
 import com.ultikits.plugins.chat.utils.ChatTestHelper;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.config.EntryPresence;
-import org.bukkit.command.CommandSender;
-import org.junit.jupiter.api.AfterEach;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,7 +55,11 @@ import static org.mockito.Mockito.verify;
  */
 @DisplayName("Auto-reply commands use the framework's presence precondition (UltiKits/UltiChat#51)")
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiChat.class)
 class AutoReplyPresencePreconditionTest {
+    @Autowired private Messages messages;
+    private ServerMock server;
+
 
     @TempDir
     Path moduleFolder;
@@ -60,20 +68,17 @@ class AutoReplyPresencePreconditionTest {
     private AutoReplyConfig live;
     private AutoReplyService service;
     private String original;
-    private Object previousUltiTools;
 
     @BeforeEach
     @SuppressWarnings("PMD.AvoidAccessibilityAlteration") // points the module's config folder at a temp directory
-    void setUp() throws Exception {
-        ChatTestHelper.setUp();
-        // The framework logs a refused or unreadable write through UltiTools#getLogger(), as on a running server.
-        Field instance = com.ultikits.ultitools.UltiTools.class.getDeclaredField("ultiTools");
-        instance.setAccessible(true);
-        previousUltiTools = instance.get(null);
-        com.ultikits.ultitools.UltiTools ultiTools = mock(com.ultikits.ultitools.UltiTools.class);
-        doReturn(java.util.logging.Logger.getLogger("UltiTools")).when(ultiTools).getLogger();
-        instance.set(null, ultiTools);
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
         plugin = mock(UltiChat.class, CALLS_REAL_METHODS);
+        var loaded = com.ultikits.ultitools.UltiTools.getInstance().getPluginManager().getPluginList().stream()
+                .filter(UltiChat.class::isInstance).findFirst().orElseThrow();
+        doReturn(loaded.moduleTexts()).when(plugin).moduleTexts();
+        doReturn(loaded.getPluginName()).when(plugin).getPluginName();
+        doReturn(loaded.getLogger()).when(plugin).getLogger();
         Field folder = UltiToolsPlugin.class.getDeclaredField("resourceFolderPath");
         folder.setAccessible(true);
         folder.set(plugin, moduleFolder.toString());
@@ -87,14 +92,6 @@ class AutoReplyPresencePreconditionTest {
                 .contains("    server-ip:\n").contains("    rules-info:\n");
     }
 
-    @AfterEach
-    @SuppressWarnings("PMD.AvoidAccessibilityAlteration") // puts back the UltiTools instance setUp replaced
-    void tearDown() throws Exception {
-        Field instance = com.ultikits.ultitools.UltiTools.class.getDeclaredField("ultiTools");
-        instance.setAccessible(true);
-        instance.set(null, previousUltiTools);
-        ChatTestHelper.tearDown();
-    }
 
     // ============================
     // The precondition decides: a rule added by hand since the load is never replaced
@@ -107,14 +104,14 @@ class AutoReplyPresencePreconditionTest {
         assertThat(edited).as("control: the hand-written rule is in the file").contains("response: Written by hand");
         Files.write(configFile().toPath(), edited.getBytes(StandardCharsets.UTF_8));
         Map<String, Map<String, Object>> liveBefore = new LinkedHashMap<>(live.getRules());
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "welcome", new String[] {"Hello", "from", "the", "command"});
 
         assertThat(Files.readAllBytes(configFile().toPath())).as("the hand-written rule is not replaced")
                 .isEqualTo(edited.getBytes(StandardCharsets.UTF_8));
         assertThat(live.getRules()).as("nothing was added in memory").containsExactlyEntriesOf(liveBefore);
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_exists").replace("{0}", "welcome")));
+        reply(sender, "chat.autoreply.exists", Arg.string("rule", "welcome"));
     }
 
     @Test
@@ -139,13 +136,13 @@ class AutoReplyPresencePreconditionTest {
         assertThat(original).as("control: the rule's block is in the file").contains(rulesInfo);
         byte[] deleted = original.replace(rulesInfo, "").getBytes(StandardCharsets.UTF_8);
         Files.write(configFile().toPath(), deleted);
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplySetKeyword(sender, "rules-info", new String[] {"rrr"});
 
         assertThat(Files.readAllBytes(configFile().toPath())).as("the deletion stays").isEqualTo(deleted);
         assertThat(live.getRules().get("rules-info").get("keyword")).as("memory unchanged").isEqualTo("rules");
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_not_in_file").replace("{0}", "rules-info")));
+        reply(sender, "chat.autoreply.not.in.file", Arg.string("rule", "rules-info"));
     }
 
     // ============================
@@ -196,11 +193,11 @@ class AutoReplyPresencePreconditionTest {
         String fixture = original.replaceAll("(?s)  rules:\n.*", "  rules:\n");
         Files.write(configFile().toPath(), fixture.getBytes(StandardCharsets.UTF_8));
         assertThat(live.getRules()).as("control: this server still holds the shipped rules, no reload happened").containsKey("server-ip");
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "greeting", new String[] {"hi"});
 
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_added").replace("{0}", "greeting")));
+        reply(sender, "chat.autoreply.added", Arg.string("rule", "greeting"));
         Map<String, Map<String, Object>> onDisk = readFromDisk();
         assertThat(onDisk).containsKey("greeting");
         assertThat(onDisk).as("the rules the operator deleted are not brought back").doesNotContainKeys("server-ip", "rules-info");
@@ -217,13 +214,13 @@ class AutoReplyPresencePreconditionTest {
         assertThat(text).as("control: the anchor is in the file").contains("&ip");
         Files.write(configFile().toPath(), text.getBytes(StandardCharsets.UTF_8));
         Map<String, Map<String, Object>> liveBefore = new LinkedHashMap<>(live.getRules());
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "greeting", new String[] {"hi"});
 
         assertThat(Files.readAllBytes(configFile().toPath())).isEqualTo(text.getBytes(StandardCharsets.UTF_8));
         assertThat(live.getRules()).as("rolled back").containsExactlyEntriesOf(liveBefore);
-        assertThat(lastReply(sender)).startsWith(colour("&cRule 'greeting' was not saved: ")).contains("anchors");
+        assertThat(lastReply(sender)).startsWith("Rule 'greeting' was not saved: ").contains("anchors");
     }
 
     @Test
@@ -253,13 +250,13 @@ class AutoReplyPresencePreconditionTest {
         Files.write(configFile().toPath(), placeholder.getBytes(StandardCharsets.UTF_8));
         live.init(plugin);
         Map<String, Map<String, Object>> liveBefore = new LinkedHashMap<>(live.getRules());
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "foo", new String[] {"hi"});
 
         assertThat(Files.readAllBytes(configFile().toPath())).isEqualTo(placeholder.getBytes(StandardCharsets.UTF_8));
         assertThat(live.getRules()).containsExactlyEntriesOf(liveBefore);
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_exists").replace("{0}", "foo")));
+        reply(sender, "chat.autoreply.exists", Arg.string("rule", "foo"));
     }
 
     @Test
@@ -277,10 +274,10 @@ class AutoReplyPresencePreconditionTest {
         assertThat(refusing.getRules()).as("the absence is put back").isNull();
 
         ChatTestHelper.setField(service, "config", live);
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
         commands().onAutoReplyAdd(sender, "greeting", new String[] {"hi"});
 
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_added").replace("{0}", "greeting")));
+        reply(sender, "chat.autoreply.added", Arg.string("rule", "greeting"));
         assertThat(live.getRules()).containsOnlyKeys("greeting");
         assertThat(readFromDisk()).containsKey("greeting");
     }
@@ -293,13 +290,13 @@ class AutoReplyPresencePreconditionTest {
         live.init(plugin);
         assertThat(live.getRules()).as("control: the rule is loaded, without a keyword").containsKey("bare");
         assertThat(live.getRules().get("bare")).doesNotContainKey("keyword");
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplySetKeyword(sender, "bare", new String[] {"kw"});
 
         assertThat(Files.readAllBytes(configFile().toPath())).isEqualTo(bare.getBytes(StandardCharsets.UTF_8));
         assertThat(live.getRules().get("bare")).as("memory unchanged").doesNotContainKey("keyword");
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_not_in_file").replace("{0}", "bare")));
+        reply(sender, "chat.autoreply.not.in.file", Arg.string("rule", "bare"));
     }
 
     // ============================
@@ -314,8 +311,9 @@ class AutoReplyPresencePreconditionTest {
         AutoReplyConfig spyConfig = spy(live);
         ChatTestHelper.setField(service, "config", spyConfig);
         Map<String, Map<String, Object>> before = new LinkedHashMap<>(spyConfig.getRules());
-        CommandSender keyword = mock(CommandSender.class);
-        CommandSender add = mock(CommandSender.class);
+        PlayerMock keyword = sender();
+        PlayerMock add = sender();
+        drain(keyword);
 
         commands().onAutoReplySetKeyword(keyword, "server-ip", new String[] {"ip"});
         commands().onAutoReplyAdd(add, "greeting", new String[] {"hello"});
@@ -325,9 +323,9 @@ class AutoReplyPresencePreconditionTest {
         verify(spyConfig).saveOperatorMapEntry(eq(EntryPresence.MUST_BE_ABSENT), eq("autoreply.rules"), eq("greeting"));
         assertThat(new String(Files.readAllBytes(configFile().toPath()), StandardCharsets.UTF_8)).isEqualTo(broken);
         assertThat(spyConfig.getRules()).containsExactlyEntriesOf(before);
-        assertThat(lastReply(keyword)).startsWith(colour("&cRule 'server-ip' was not saved: "))
+        assertThat(lastReply(keyword)).startsWith("Rule 'server-ip' was not saved: ")
                 .containsPattern("read or parsed").doesNotContain("no keyword line");
-        assertThat(lastReply(add)).startsWith(colour("&cRule 'greeting' was not saved: "))
+        assertThat(lastReply(add)).startsWith("Rule 'greeting' was not saved: ")
                 .containsPattern("read or parsed").doesNotContain("already exists");
     }
 
@@ -339,8 +337,9 @@ class AutoReplyPresencePreconditionTest {
         AutoReplyConfig spyConfig = spy(live);
         ChatTestHelper.setField(service, "config", spyConfig);
         Map<String, Map<String, Object>> before = new LinkedHashMap<>(spyConfig.getRules());
-        CommandSender keyword = mock(CommandSender.class);
-        CommandSender add = mock(CommandSender.class);
+        PlayerMock keyword = sender();
+        PlayerMock add = sender();
+        drain(keyword);
 
         commands().onAutoReplySetKeyword(keyword, "server-ip", new String[] {"ip"});
         commands().onAutoReplyAdd(add, "greeting", new String[] {"hello"});
@@ -349,28 +348,29 @@ class AutoReplyPresencePreconditionTest {
         verify(spyConfig).saveOperatorMapEntry(eq(EntryPresence.MUST_BE_ABSENT), eq("autoreply.rules"), eq("greeting"));
         assertThat(new String(Files.readAllBytes(configFile().toPath()), StandardCharsets.UTF_8)).isEqualTo(broken);
         assertThat(spyConfig.getRules()).containsExactlyEntriesOf(before);
-        assertThat(lastReply(keyword)).isEqualTo(colour(text("autoreply_not_in_file").replace("{0}", "server-ip")));
-        assertThat(lastReply(add)).startsWith(colour("&cRule 'greeting' was not saved: ")).doesNotContain("already exists");
+        reply(keyword, "chat.autoreply.not.in.file", Arg.string("rule", "server-ip"));
+        assertThat(lastReply(add)).startsWith("Rule 'greeting' was not saved: ").doesNotContain("already exists");
     }
 
     @Test
     @DisplayName("the whole file deleted while running: setkeyword writes nothing; add creates the file holding only that rule, as the framework treats a missing file as holding no rule")
     void aDeletedFileIsOnlyCreatedByAdd() throws Exception {
         Files.delete(configFile().toPath());
-        CommandSender keyword = mock(CommandSender.class);
-        CommandSender add = mock(CommandSender.class);
+        PlayerMock keyword = sender();
+        PlayerMock add = sender();
+        drain(keyword);
 
         commands().onAutoReplySetKeyword(keyword, "server-ip", new String[] {"ip"});
 
         assertThat(configFile()).as("setkeyword changes an existing rule and never creates the file").doesNotExist();
         assertThat(live.getRules().get("server-ip").get("keyword")).isEqualTo("server IP");
-        assertThat(lastReply(keyword)).isEqualTo(colour(text("autoreply_not_in_file").replace("{0}", "server-ip")));
+        reply(keyword, "chat.autoreply.not.in.file", Arg.string("rule", "server-ip"));
 
         commands().onAutoReplyAdd(add, "greeting", new String[] {"hello"});
 
         // add is the operator's explicit request for a new rule; the file holds nothing the operator wrote, so nothing
         // is overwritten, and only that rule is written (the next start fills in the other settings).
-        assertThat(lastReply(add)).isEqualTo(colour(text("autoreply_added").replace("{0}", "greeting")));
+        reply(add, "chat.autoreply.added", Arg.string("rule", "greeting"));
         assertThat(readFromDisk().keySet()).containsExactly("greeting");
     }
 
@@ -385,11 +385,11 @@ class AutoReplyPresencePreconditionTest {
      */
     private void assertAddWritesAndKeepsEveryOtherLine(String fixture, String lineThatMayChange) throws Exception {
         Files.write(configFile().toPath(), fixture.getBytes(StandardCharsets.UTF_8));
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "greeting", new String[] {"hi"});
 
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_added").replace("{0}", "greeting")));
+        reply(sender, "chat.autoreply.added", Arg.string("rule", "greeting"));
         String after = new String(Files.readAllBytes(configFile().toPath()), StandardCharsets.UTF_8);
         assertThat(readFromDisk()).containsKey("greeting");
         assertThat(readFromDisk().get("greeting").get("response")).isEqualTo("hi");
@@ -406,23 +406,32 @@ class AutoReplyPresencePreconditionTest {
         }
     }
 
-    private ChatAdminCommands commands() {
-        org.mockito.Mockito.doAnswer(CatalogueText.answer("en")).when(plugin).i18n(anyString());
-        return new ChatAdminCommands(plugin, service);
+    private com.ultikits.plugins.chat.commands.ChatAdminCommands commands() throws Exception {
+        var commands = new com.ultikits.plugins.chat.commands.ChatAdminCommands(plugin, service);
+        ChatTestHelper.setField(commands, "messages", messages);
+        return commands;
     }
 
-    private static String text(String key) {
-        return CatalogueText.text("en", key);
+    private PlayerMock sender() {
+        var player = server.addPlayer();
+        player.setLocale(java.util.Locale.ENGLISH);
+        drain(player);
+        return player;
     }
 
-    private static String colour(String text) {
-        return org.bukkit.ChatColor.translateAlternateColorCodes('&', text);
+    private static void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
+            continue;
+        }
     }
 
-    private static String lastReply(CommandSender sender) {
-        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
-        verify(sender, org.mockito.Mockito.atLeastOnce()).sendMessage(sent.capture());
-        return sent.getValue();
+    private void reply(PlayerMock player, String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    private static String lastReply(PlayerMock player) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(player.nextComponentMessage());
     }
 
     private File configFile() {

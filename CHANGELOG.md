@@ -7,6 +7,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- UltiChat 3 targets Paper 26.3, Java 25, and UltiTools-API 7.1.0 (`api-version: 710`). If installed, PlaceholderAPI must be 2.12.3 or later.
+- Chat uses Paper's Adventure chat renderer. Existing `&` configuration colours work as before, and player chat is not interpreted as MiniMessage.
+- Chat is handled only on Paper's `AsyncChatEvent`. Paper dispatches `AsyncPlayerChatEvent` first, so legacy forwarding plugins can read messages before UltiChat blocks spam. Set `UseModernPaperChatEvent: true` in DiscordSRV; forwarders without modern event support are incompatible.
+- 聊天仅通过 Paper 的 `AsyncChatEvent` 处理。Paper 先派发旧版聊天事件，旧转发插件可能在 UltiChat 拦截刷屏之前读到消息。DiscordSRV 须设置 `UseModernPaperChatEvent: true`；不支持现代聊天事件的转发插件不兼容。
+- Prefer Paper names such as `minecraft:ui.button.click` for `mentions.sound`. Legacy names such as `CLICK` still work; no configuration rewrite is needed.
+- Built-in announcements, join/quit and welcome text, channel labels, and example replies now render in each recipient's language without rewriting their settings. Missing or historical defaults still count as built-in; customised values keep their existing `&` colours and placeholders.
+- The example auto-reply rules recognise `server IP` / `服务器IP` and `rules` / `规则` under `language: auto`. A fixed language only recognises its own keywords. Editing either the keyword or the reply makes the whole rule use the configured values instead.
+- 内置公告、进退服及欢迎文案、频道显示名和示例回复按接收者语言显示，不再写回配置。`language: auto` 时中英两套内置关键词均可用；固定语言时只匹配该语言的内置关键词。改过关键词或回复的规则整组按配置原样使用。
+- Back up before replacing the JAR. Manually move customised `lang/` text to `plugins/UltiTools/pluginConfig/UltiTools-Chat/messages/<locale>.yml` using the [key table](docs/migration-6x-to-7x.md) and MiniMessage. Existing chat configuration keeps its data format.
+
 ### Added
 
 - Optional automatic temporary chat mutes for repeat anti-spam offenders (#30). Off by default:

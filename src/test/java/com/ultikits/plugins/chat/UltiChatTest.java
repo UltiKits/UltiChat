@@ -5,6 +5,16 @@ import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
+import com.ultikits.plugins.chat.text.ChatText;
+import com.ultikits.plugins.chat.utils.ChatTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.LocaleResolver;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.internal.ConfiguredLocaleResolver;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -38,11 +48,43 @@ import static org.mockito.Mockito.when;
  * Tests the lifecycle template-method contract.
  */
 @DisplayName("UltiChat main class")
+@UltiToolsTest(UltiChat.class)
 class UltiChatTest {
+    @Autowired private Messages messages;
+    @Autowired private LocaleResolver locales;
+
+    private <PluginType> PluginType withMessages(PluginType target) {
+        try {
+            ChatTestHelper.setField(target, "messages", messages);
+            return target;
+        } catch (Exception exception) {
+            throw new AssertionError(exception);
+        }
+    }
+
+    private String formatWarning(File dir, String channel) {
+        return ChatText.log(messages, "chat.log.channel.format.missing.sender",
+                Arg.string("file", new File(dir, "config/channels.yml").getPath()),
+                Arg.string("channel", channel), Arg.string("format", "{display}&e: {message}"));
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void resetLanguage() {
+        forceLanguage("en");
+    }
+
+    private void chinese() {
+        forceLanguage("zh");
+    }
+
+    private void forceLanguage(String code) {
+        com.ultikits.ultitools.UltiTools.getInstance().getConfig().set("language", code);
+        ((ConfiguredLocaleResolver) locales).reload();
+    }
 
     @Test
     void autoMutePolicyIsPublishedAtStartupAndOrdinaryReload() throws Exception {
-        UltiChat plugin = mock(UltiChat.class);
+        UltiChat plugin = withMessages(mock(UltiChat.class));
         when(plugin.getLogger()).thenReturn(mock(PluginLogger.class));
         com.ultikits.ultitools.context.SimpleContainer context =
                 mock(com.ultikits.ultitools.context.SimpleContainer.class);
@@ -53,8 +95,7 @@ class UltiChatTest {
         config.setAntiSpamCooldown(0);
         config.setAutoMuteEnabled(true);
         com.ultikits.plugins.chat.utils.ChatTestHelper.setField(service, "config", config);
-        com.ultikits.plugins.chat.utils.ChatTestHelper.setField(service, "plugin", plugin);
-        when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
+
         when(context.getBean(com.ultikits.plugins.chat.service.AntiSpamService.class)).thenReturn(service);
         when(plugin.registerSelf()).thenCallRealMethod();
         doCallRealMethod().when(plugin).onReload();
@@ -67,7 +108,8 @@ class UltiChatTest {
         service.checkSpam(player, "FIRST CAPS");
         service.checkSpam(player, "SECOND CAPS");
         plugin.onReload();
-        assertThat(service.checkSpam(player, "THIRD CAPS")).isEqualTo("&cYou have been muted for 30 seconds.");
+        assertThat(service.checkSpam(player, "THIRD CAPS")).isEqualTo(
+                new com.ultikits.plugins.chat.service.AntiSpamService.Refusal("chat.spam.auto.muted", 30L));
         config.setAutoMuteEnabled(false);
         plugin.onReload();
         assertThat(service.checkSpam(player, "allowed after disable")).isNull();
@@ -75,7 +117,7 @@ class UltiChatTest {
 
     @Test
     void lifecycleToleratesAnAbsentAntiSpamBean() {
-        UltiChat plugin = mock(UltiChat.class);
+        UltiChat plugin = withMessages(mock(UltiChat.class));
         when(plugin.getLogger()).thenReturn(mock(PluginLogger.class));
         when(plugin.getContext()).thenReturn(mock(com.ultikits.ultitools.context.SimpleContainer.class));
         when(plugin.registerSelf()).thenCallRealMethod();
@@ -97,23 +139,23 @@ class UltiChatTest {
         private AutoReplyConfig autoReply;
         private ChannelConfig channels;
         private PluginLogger logger;
-        private org.bukkit.command.CommandSender sender;
+        private PlayerMock sender;
         private com.ultikits.plugins.chat.commands.ChatAdminCommands commands;
 
         @org.junit.jupiter.api.BeforeEach
-        void setup() throws IOException {
-            plugin = mock(UltiChat.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        void setup(org.mockbukkit.mockbukkit.ServerMock server) throws IOException {
+            plugin = withMessages(mock(UltiChat.class, org.mockito.Mockito.CALLS_REAL_METHODS));
             chat = spy(new ChatConfig());
             announcements = spy(new AnnouncementConfig());
             autoReply = spy(new AutoReplyConfig());
             channels = spy(new ChannelConfig());
             logger = mock(PluginLogger.class);
-            sender = mock(org.bukkit.command.CommandSender.class);
+            sender = server.addPlayer();
+            sender.setLocale(java.util.Locale.ENGLISH);
+            replies();
             org.mockito.Mockito.doReturn(logger).when(plugin).getLogger();
-            org.mockito.Mockito.doReturn("en").when(plugin).getLanguageCode();
             org.mockito.Mockito.doReturn(null).when(plugin).getContext();
-            org.mockito.Mockito.doAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"))
-                    .when(plugin).i18n(anyString());
+
             org.mockito.Mockito.doAnswer(inv -> new File(dir, inv.<String>getArgument(0)))
                     .when(plugin).operatorConfigFile(anyString());
             org.mockito.Mockito.doReturn(chat).when(plugin).getConfig(ChatConfig.class);
@@ -128,14 +170,16 @@ class UltiChatTest {
                 plugin.onReload();
                 return new com.ultikits.ultitools.abstracts.ReloadReport();
             }).when(plugin).reloadWithReport();
-            commands = new com.ultikits.plugins.chat.commands.ChatAdminCommands(plugin,
-                    mock(com.ultikits.plugins.chat.service.AutoReplyService.class));
+            commands = withMessages(new com.ultikits.plugins.chat.commands.ChatAdminCommands(plugin,
+                    new com.ultikits.plugins.chat.service.AutoReplyService()));
         }
 
         private List<String> replies() {
-            ArgumentCaptor<String> messages = ArgumentCaptor.forClass(String.class);
-            verify(sender, atLeast(1)).sendMessage(messages.capture());
-            return messages.getAllValues();
+            List<String> lines = new ArrayList<>();
+            for (var component = sender.nextComponentMessage(); component != null; component = sender.nextComponentMessage()) {
+                lines.add(LegacyComponentSerializer.legacySection().serialize(component));
+            }
+            return lines;
         }
 
         private String warning() {
@@ -161,15 +205,6 @@ class UltiChatTest {
             assertThat(replies()).containsExactly(org.bukkit.ChatColor.GREEN + "UltiChat configuration reloaded.");
         }
 
-        @Test
-        void writeBackFailureKeepsAppliedTextAndNamesFile() throws IOException {
-            announcements.setChatPrefix("&6[公告] &f");
-            org.mockito.Mockito.doThrow(new IOException("disk full &a {0}" )).when(announcements).save();
-            commands.onReload(sender);
-            assertThat(announcements.getChatPrefix()).isEqualTo("&6[Announcement] &f");
-            assertThat(warning()).contains("not written: config/announcements.yml");
-            verify(logger).warn(org.mockito.ArgumentMatchers.contains("disk full &a {0}"));
-        }
 
         @Test
         void invalidSoundNamesFallbackKey() {
@@ -211,14 +246,12 @@ class UltiChatTest {
 
         @Test
         void combinedWarningsUseOneBoundedLineAndRemainderCount() throws IOException {
-            announcements.setChatPrefix("&6[公告] &f");
-            org.mockito.Mockito.doThrow(new IOException("disk full")).when(announcements).save();
             for (int i = 0; i < 7; i++) {
                 rule("bad" + i, "unknown", "hello");
             }
             commands.onReload(sender);
-            assertThat(warning()).contains("not written: config/announcements.yml", "bad3.mode", "and 3 more")
-                    .doesNotContain("bad4.mode", "bad6.mode", "\n", "\r");
+            assertThat(warning()).contains("bad4.mode", "and 2 more")
+                    .doesNotContain("bad5.mode", "bad6.mode", "\n", "\r");
         }
 
         @Test
@@ -233,7 +266,6 @@ class UltiChatTest {
             chat.setMentionSound("NOT_A_SOUND");
             commands.onReload(sender);
             warning();
-            org.mockito.Mockito.clearInvocations(sender);
             chat.setMentionSound(ChatConfig.DEFAULT_MENTION_SOUND);
             commands.onReload(sender);
             assertThat(replies()).hasSize(1);
@@ -241,12 +273,13 @@ class UltiChatTest {
 
         @Test
         void chineseWarningIsLocalized() {
-            org.mockito.Mockito.doAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("zh"))
-                    .when(plugin).i18n(anyString());
+
+            chinese();
             chat.setMentionSound("NOT_A_SOUND");
             commands.onReload(sender);
-            assertThat(replies()).hasSize(2);
-            assertThat(replies().get(1)).startsWith(org.bukkit.ChatColor.YELLOW.toString())
+            var lines = replies();
+            assertThat(lines).hasSize(2);
+            assertThat(lines.get(1)).startsWith(org.bukkit.ChatColor.YELLOW.toString())
                     .contains("回退", "config/chat.yml:mentions.sound");
         }
     }
@@ -304,11 +337,11 @@ class UltiChatTest {
             file.getParentFile().mkdirs();
             Files.write(file.toPath(), chatYml.getBytes(StandardCharsets.UTF_8));
 
-            UltiChat plugin = mock(UltiChat.class);
+            UltiChat plugin = withMessages(mock(UltiChat.class));
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
             // The warnings come from the language file; the assertions quote its English text.
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
+
             when(plugin.operatorConfigFile(anyString()))
                     .thenAnswer(inv -> new File(dir, inv.<String>getArgument(0)));
             return plugin;
@@ -373,11 +406,11 @@ class UltiChatTest {
         private PluginLogger logger;
 
         private UltiChat pluginWithWindow(final File dir, Integer windowSeconds) {
-            UltiChat plugin = mock(UltiChat.class);
+            UltiChat plugin = withMessages(mock(UltiChat.class));
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
             // The warnings come from the language file; the assertions quote its English text.
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
+
             when(plugin.operatorConfigFile(anyString()))
                     .thenAnswer(inv -> new File(dir, inv.<String>getArgument(0)));
             ChatConfig config = null;
@@ -422,10 +455,11 @@ class UltiChatTest {
         @DisplayName("Under language: zh the warning is the Chinese catalogue text")
         void warningFollowsTheLanguageSetting(@TempDir File dir) {
             UltiChat plugin = pluginWithWindow(dir, 60);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("zh"));
-            String expected = com.ultikits.plugins.chat.i18n.CatalogueText.text("zh", "log_duplicate_window_applied")
-                    .replace("{FILE}", new File(dir, "config/chat.yml").getPath())
-                    .replace("{SECONDS}", "60").replace("{DEFAULT}", "0");
+
+            chinese();
+            String expected = ChatText.log(messages, "chat.log.duplicate.window.applied",
+                    Arg.string("file", new File(dir, "config/chat.yml").getPath()),
+                    Arg.number("seconds", 60), Arg.number("default", 0));
 
             plugin.registerSelf();
 
@@ -509,11 +543,11 @@ class UltiChatTest {
         private ChatConfig chat;
 
         private UltiChat pluginWithChannelFormats(final File dir, String... nameThenFormat) {
-            UltiChat plugin = mock(UltiChat.class);
+            UltiChat plugin = withMessages(mock(UltiChat.class));
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
             // The warnings come from the language file; the assertions quote its English text.
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
+
             when(plugin.operatorConfigFile(anyString()))
                     .thenAnswer(inv -> new File(dir, inv.<String>getArgument(0)));
             chat = new ChatConfig();
@@ -557,14 +591,7 @@ class UltiChatTest {
         @DisplayName("A channel ID that looks like a placeholder is named as written, not expanded")
         void channelIdIsNotReExpanded(@TempDir File dir) {
             UltiChat plugin = pluginWithChannelFormats(dir, "a{FORMAT}b", "{display}&e: {message}");
-            String template = com.ultikits.plugins.chat.i18n.CatalogueText.text("en", "log_channel_format_missing_sender");
-            String expected = template.substring(0, template.indexOf("{FILE}"))
-                    + new File(dir, "config/channels.yml").getPath()
-                    + template.substring(template.indexOf("{FILE}") + 6, template.indexOf("{CHANNEL}"))
-                    + "a{FORMAT}b"
-                    + template.substring(template.indexOf("{CHANNEL}") + 9, template.indexOf("{FORMAT}"))
-                    + "{display}&e: {message}"
-                    + template.substring(template.indexOf("{FORMAT}") + 8);
+            String expected = formatWarning(dir, "a{FORMAT}b");
 
             plugin.registerSelf();
 
@@ -575,10 +602,9 @@ class UltiChatTest {
         @DisplayName("Under language: zh the channel-format warning is the Chinese catalogue text")
         void channelFormatWarningFollowsTheLanguageSetting(@TempDir File dir) {
             UltiChat plugin = pluginWithChannelFormats(dir, "global", "{display}&e: {message}");
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("zh"));
-            String expected = com.ultikits.plugins.chat.i18n.CatalogueText.text("zh", "log_channel_format_missing_sender")
-                    .replace("{FILE}", new File(dir, "config/channels.yml").getPath())
-                    .replace("{CHANNEL}", "global").replace("{FORMAT}", "{display}&e: {message}");
+
+            chinese();
+            String expected = formatWarning(dir, "global");
 
             plugin.registerSelf();
 
@@ -677,11 +703,11 @@ class UltiChatTest {
         private UltiChat plugin;
 
         private void load(File dir) throws IOException {
-            plugin = mock(UltiChat.class);
+            plugin = withMessages(mock(UltiChat.class));
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
             // The warnings come from the language file; the assertions quote its English text.
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
+
             when(plugin.operatorConfigFile(anyString()))
                     .thenAnswer(inv -> new File(dir, inv.<String>getArgument(0)));
             when(plugin.getConfig(ChatConfig.class)).thenReturn(chat);
@@ -801,10 +827,10 @@ class UltiChatTest {
         private PluginLogger logger;
 
         private UltiChat pluginWith(File dir, String defaultChannel, boolean enabled, String... definedChannels) {
-            UltiChat plugin = mock(UltiChat.class);
+            UltiChat plugin = withMessages(mock(UltiChat.class));
             logger = mock(PluginLogger.class);
             when(plugin.getLogger()).thenReturn(logger);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
+
             when(plugin.operatorConfigFile(anyString()))
                     .thenAnswer(inv -> new File(dir, inv.<String>getArgument(0)));
             ChannelConfig channels = spy(new ChannelConfig());
@@ -1000,10 +1026,11 @@ class UltiChatTest {
         @DisplayName("Under language: zh the warning is the Chinese catalogue text")
         void followsTheLanguageSetting(@TempDir File dir) {
             UltiChat plugin = pluginWith(dir, "ghost", true, "global");
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("zh"));
-            String expected = com.ultikits.plugins.chat.i18n.CatalogueText.text("zh", "log_default_channel_undefined")
-                    .replace("{FILE}", new File(dir, "config/channels.yml").getPath())
-                    .replace("{CHANNEL}", "ghost").replace("{USED}", "global");
+
+            chinese();
+            String expected = ChatText.log(messages, "chat.log.default.channel.undefined",
+                    Arg.string("file", new File(dir, "config/channels.yml").getPath()),
+                    Arg.string("channel", "ghost"), Arg.string("used", "global"));
 
             plugin.registerSelf();
 

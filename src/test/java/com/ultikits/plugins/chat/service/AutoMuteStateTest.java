@@ -1,9 +1,7 @@
 package com.ultikits.plugins.chat.service;
 
 import com.ultikits.plugins.chat.config.ChatConfig;
-import com.ultikits.plugins.chat.i18n.CatalogueText;
 import com.ultikits.plugins.chat.utils.ChatTestHelper;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +15,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class AutoMuteStateTest {
     private ChatConfig config;
     private AntiSpamService service;
-    private UltiToolsPlugin plugin;
     private Player player;
     private final AtomicLong now = new AtomicLong(1_000_000L);
 
@@ -35,9 +31,6 @@ class AutoMuteStateTest {
         ChatTestHelper.setField(config, "autoMuteDuration", 5);
         service = new AntiSpamService();
         ChatTestHelper.setField(service, "config", config);
-        plugin = mock(UltiToolsPlugin.class);
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("en"));
-        ChatTestHelper.setField(service, "plugin", plugin);
         ChatTestHelper.setField(service, "clock", (LongSupplier) now::get);
         player = player(UUID.randomUUID());
         refresh();
@@ -58,21 +51,21 @@ class AutoMuteStateTest {
         refresh();
     }
 
-    private String caps() {
+    private AntiSpamService.Refusal caps() {
         return service.checkSpam(player, "ALL THESE LETTERS ARE CAPITALS");
     }
 
     private void mute() {
-        assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
-        assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
-        assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
     }
 
     @Test
     void defaultOffKeepsLegacyBehaviorAndAllocatesNoStrikeState() throws Exception {
         field("autoMuteEnabled", false);
         for (int i = 0; i < 30; i++) {
-            assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
+            assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
         }
         assertThat(service.checkSpam(player, "acceptable text")).isNull();
         assertThat(states()).isEmpty();
@@ -88,14 +81,14 @@ class AutoMuteStateTest {
     void fixedDeadlineRoundsUpAndMutedAttemptsDoNotExtendIt() {
         mute();
         now.addAndGet(1);
-        assertThat(service.checkSpam(player, "normal one")).isEqualTo("&cYou are muted for another 5 seconds.");
+        assertThat(service.checkSpam(player, "normal one")).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.mute.remaining", 5L));
         now.addAndGet(3_999);
-        assertThat(service.checkSpam(player, "normal two")).isEqualTo("&cYou are muted for another 1 seconds.");
+        assertThat(service.checkSpam(player, "normal two")).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.mute.remaining", 1L));
         now.addAndGet(999);
-        assertThat(caps()).isEqualTo("&cYou are muted for another 1 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.mute.remaining", 1L));
         now.incrementAndGet();
         assertThat(service.checkSpam(player, "normal at equality")).isNull();
-        assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
     }
 
     @Test
@@ -105,11 +98,11 @@ class AutoMuteStateTest {
         service.recordMessage(player.getUniqueId(), "repeat");
         service.recordMessage(player.getUniqueId(), "repeat");
         // Both cooldown and duplicate would reject: this still contributes only one strike.
-        assertThat(service.checkSpam(player, "repeat")).isEqualTo(CatalogueText.text("en", "spam_cooldown"));
+        assertThat(service.checkSpam(player, "repeat")).isEqualTo(new AntiSpamService.Refusal("chat.spam.cooldown", null));
         now.addAndGet(2_000);
         assertThat(service.checkSpam(player, "accepted interleaving")).isNull();
-        assertThat(service.checkSpam(player, "repeat")).isEqualTo(CatalogueText.text("en", "spam_duplicate"));
-        assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+        assertThat(service.checkSpam(player, "repeat")).isEqualTo(new AntiSpamService.Refusal("chat.spam.duplicate", null));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
     }
 
     @Test
@@ -118,13 +111,13 @@ class AutoMuteStateTest {
         caps();
         now.addAndGet(1_000);
         caps();
-        assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
         field("autoMuteEnabled", false);
         field("autoMuteEnabled", true);
         caps();
         now.addAndGet(1_001);
         caps();
-        assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
         assertThat(service.checkSpam(player, "still below threshold")).isNull();
     }
 
@@ -137,7 +130,7 @@ class AutoMuteStateTest {
         now.addAndGet(1_000);
         caps();
         now.addAndGet(500);
-        assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
     }
 
     @Test
@@ -145,13 +138,13 @@ class AutoMuteStateTest {
         caps();
         caps();
         refresh();
-        assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
         field("autoMuteDuration", 30);
         field("autoMuteThreshold", 2);
         now.addAndGet(5_000);
         assertThat(service.checkSpam(player, "original deadline")).isNull();
-        assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
-        assertThat(caps()).isEqualTo("&cYou have been muted for 30 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 30L));
     }
 
     @Test
@@ -159,7 +152,7 @@ class AutoMuteStateTest {
         caps();
         caps();
         field("autoMuteWindow", 120);
-        assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
         assertThat(service.checkSpam(player, "acceptable after policy change")).isNull();
     }
 
@@ -184,7 +177,7 @@ class AutoMuteStateTest {
         caps();
         caps();
         field("autoMuteThreshold", 1);
-        assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+        assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
         field("autoMuteThreshold", 3);
         field("autoMuteEnabled", false);
         field("autoMuteEnabled", true);
@@ -194,10 +187,9 @@ class AutoMuteStateTest {
         mute();
         AntiSpamService fresh = new AntiSpamService();
         ChatTestHelper.setField(fresh, "config", config);
-        ChatTestHelper.setField(fresh, "plugin", plugin);
         fresh.refreshAutoMuteSettings();
         for (int i = 0; i < 4; i++) {
-            assertThat(fresh.checkSpam(player, "ALL CAPS AGAIN")).isEqualTo(CatalogueText.text("en", "spam_caps"));
+            assertThat(fresh.checkSpam(player, "ALL CAPS AGAIN")).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
         }
         assertThat(fresh.checkSpam(player, "normal from fresh service")).isNull();
     }
@@ -214,7 +206,7 @@ class AutoMuteStateTest {
         mute();
         assertThat(service.checkSpam(player(UUID.randomUUID()), "acceptable other player")).isNull();
         assertThat(service.checkSpam(player(player.getUniqueId()), "acceptable rejoined player"))
-                .isEqualTo("&cYou are muted for another 5 seconds.");
+                .isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.mute.remaining", 5L));
     }
 
     @Test
@@ -222,22 +214,11 @@ class AutoMuteStateTest {
         mute();
         AntiSpamService replacement = new AntiSpamService();
         ChatTestHelper.setField(replacement, "config", config);
-        ChatTestHelper.setField(replacement, "plugin", plugin);
         ChatTestHelper.setField(replacement, "clock", (LongSupplier) now::get);
         replacement.refreshAutoMuteSettings();
         assertThat(replacement.checkSpam(player, "acceptable after recreation")).isNull();
         assertThat(replacement.checkSpam(player, "FIRST CAPS"))
-                .isEqualTo(CatalogueText.text("en", "spam_caps"));
-    }
-
-    @Test
-    void chineseNoticeComesFromTheLiveCatalogue() {
-        when(plugin.i18n(anyString())).thenAnswer(CatalogueText.answer("zh"));
-        caps();
-        caps();
-        assertThat(caps()).isEqualTo(CatalogueText.text("zh", "spam_auto_muted").replace("{0}", "5"));
-        assertThat(service.checkSpam(player, "acceptable text"))
-                .isEqualTo(CatalogueText.text("zh", "spam_auto_mute_remaining").replace("{0}", "5"));
+                .isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
     }
 
     @Test
@@ -275,16 +256,16 @@ class AutoMuteStateTest {
     void simultaneousRefusalsImposeExactlyOneFixedMute() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(8);
         CountDownLatch start = new CountDownLatch(1);
-        List<Future<String>> replies = new ArrayList<>();
+        List<Future<AntiSpamService.Refusal>> replies = new ArrayList<>();
         try {
             for (int i = 0; i < 8; i++) {
                 replies.add(executor.submit(() -> { assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return caps(); }));
             }
             start.countDown();
-            List<String> observed = new ArrayList<>();
-            for (Future<String> reply : replies) observed.add(reply.get(10, TimeUnit.SECONDS));
-            assertThat(java.util.Collections.frequency(observed, "&cYou have been muted for 5 seconds.")).isEqualTo(1);
-            assertThat(java.util.Collections.frequency(observed, "&cYou are muted for another 5 seconds.")).isEqualTo(5);
+            List<AntiSpamService.Refusal> observed = new ArrayList<>();
+            for (Future<AntiSpamService.Refusal> reply : replies) observed.add(reply.get(10, TimeUnit.SECONDS));
+            assertThat(java.util.Collections.frequency(observed, new AntiSpamService.Refusal("chat.spam.auto.muted", 5L))).isEqualTo(1);
+            assertThat(java.util.Collections.frequency(observed, new AntiSpamService.Refusal("chat.spam.auto.mute.remaining", 5L))).isEqualTo(5);
             now.addAndGet(5_000);
             assertThat(service.checkSpam(player, "acceptable at original deadline")).isNull();
         } finally { start.countDown(); executor.shutdownNow(); }
@@ -306,12 +287,12 @@ class AutoMuteStateTest {
             return now.get();
         });
         try {
-            Future<String> pending = executor.submit(this::caps);
+            Future<AntiSpamService.Refusal> pending = executor.submit(this::caps);
             assertThat(capturedRuntime.await(10, TimeUnit.SECONDS)).isTrue();
             field("autoMuteEnabled", false);
             field("autoMuteEnabled", true);
             resume.countDown();
-            assertThat(pending.get(10, TimeUnit.SECONDS)).isEqualTo("&cYou have been muted for 5 seconds.");
+            assertThat(pending.get(10, TimeUnit.SECONDS)).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
             assertThat(service.checkSpam(player, "not resurrected")).isNull();
             assertThat(states()).isEmpty();
         } finally { resume.countDown(); executor.shutdownNow(); }
@@ -338,8 +319,8 @@ class AutoMuteStateTest {
             resume.countDown();
             sweeping.get(10, TimeUnit.SECONDS);
             assertThat(states()).hasSize(1);
-            assertThat(caps()).isEqualTo(CatalogueText.text("en", "spam_caps"));
-            assertThat(caps()).isEqualTo("&cYou have been muted for 5 seconds.");
+            assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.caps", null));
+            assertThat(caps()).isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 5L));
         } finally { resume.countDown(); executor.shutdownNow(); }
     }
 

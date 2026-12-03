@@ -4,43 +4,48 @@ import com.ultikits.plugins.chat.config.AnnouncementConfig;
 import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
-import com.ultikits.plugins.chat.config.ConfigTextDefaults;
 import com.ultikits.plugins.chat.config.RemovedConfigKeys;
+import com.ultikits.plugins.chat.listener.MentionSounds;
+import com.ultikits.plugins.chat.service.AnnouncementService;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.service.AntiSpamService;
-import com.ultikits.ultitools.abstracts.AbstractConfigEntity;
+import com.ultikits.plugins.chat.text.ChatText;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
-
-import com.cryptomorin.xseries.XSound;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import org.bukkit.Bukkit;
-import org.bukkit.boss.BarColor;
+import net.kyori.adventure.bossbar.BossBar;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
-import java.util.function.Function;
 
 @UltiToolsModule
 public class UltiChat extends UltiToolsPlugin {
     private static final int RELOAD_WARNING_LIMIT = 5;
     private static final int RELOAD_LOCATION_LIMIT = 100;
     // Populated only by a reload hook, never by startup or by unrelated console warnings.
-    private List<String> reloadWarnings;
+    private List<Text> reloadWarnings;
     private int reloadWarningCount;
     /** No PAPI types in this scanned class: the dependency is optional. */
     private Runnable placeholderCleanup;
 
+    @Autowired
+    private Messages messages;
+
     @Override
     public boolean registerSelf() {
         registerCommandPermissions();
-        writeConfigTextInServerLanguage();
         warnAboutConfiguration();
         refreshAntiSpamSettings();
         registerPlaceholders();
@@ -51,12 +56,21 @@ public class UltiChat extends UltiToolsPlugin {
         if (getContext() != null && Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             placeholderCleanup = com.ultikits.plugins.placeholder.chat.UltiChatExpansion.register(
                     this, getConfig(ChannelConfig.class), getContext().getBean(ChannelService.class));
+            if (placeholderCleanup == null) {
+                getLogger().warn(ChatText.log(messages, "chat.log.placeholder.registration.failed"));
+            }
         }
     }
 
     /** Releases the owned expansion; config reloads deliberately keep the same live registration. */
     @Override
     protected void onUnregister() {
+        if (getContext() != null) {
+            AnnouncementService announcements = getContext().getBean(AnnouncementService.class);
+            if (announcements != null) {
+                announcements.hideActiveBossBars();
+            }
+        }
         Runnable cleanup = placeholderCleanup;
         placeholderCleanup = null;
         if (cleanup != null) {
@@ -83,7 +97,6 @@ public class UltiChat extends UltiToolsPlugin {
     protected void onReload() {
         reloadWarnings = new ArrayList<>();
         reloadWarningCount = 0;
-        writeConfigTextInServerLanguage();
         warnAboutConfiguration();
         moveFromRemovedChannels();
         refreshAntiSpamSettings();
@@ -105,21 +118,22 @@ public class UltiChat extends UltiToolsPlugin {
      * This does not mark the framework report partial: these settings have taken effect in memory.
      * Colour templates before filling them so echoed configuration keys retain literal colour codes.
      */
-    public String getReloadWarning() {
+    public Text getReloadWarning(Audience recipient) {
         if (reloadWarnings == null || reloadWarnings.isEmpty()) {
             return null;
         }
-        String details = String.join("; ", reloadWarnings);
+        List<Component> details = new ArrayList<>(reloadWarnings.stream()
+                .map(warning -> messages.render(warning, recipient)).toList());
         int remaining = reloadWarningCount - reloadWarnings.size();
         if (remaining > 0) {
-            details += "; " + fillOnce(org.bukkit.ChatColor.translateAlternateColorCodes('&',
-                    i18n("config_reload_warning_more")), "{0}", String.valueOf(remaining));
+            details.add(messages.render(messages.key("chat.config.reload.warning.more"), recipient,
+                    Arg.number("count", remaining)));
         }
-        return fillOnce(org.bukkit.ChatColor.translateAlternateColorCodes('&',
-                i18n("config_reload_warning")), "{0}", details);
+        return Text.of(messages.key("chat.config.reload.warning"),
+                Arg.component("details", Component.join(JoinConfiguration.separator(Component.text("; ")), details)));
     }
 
-    private void addReloadWarning(String template, String location) {
+    private void addReloadWarning(String key, String location) {
         if (reloadWarnings == null) {
             return;
         }
@@ -131,8 +145,7 @@ public class UltiChat extends UltiToolsPlugin {
         if (singleLine.length() > RELOAD_LOCATION_LIMIT) {
             singleLine = singleLine.substring(0, RELOAD_LOCATION_LIMIT - 3) + "...";
         }
-        reloadWarnings.add(fillOnce(org.bukkit.ChatColor.translateAlternateColorCodes('&', template),
-                "{0}", singleLine));
+        reloadWarnings.add(Text.of(messages.key(key), Arg.string("location", singleLine)));
     }
 
     /**
@@ -152,86 +165,13 @@ public class UltiChat extends UltiToolsPlugin {
     }
 
     /**
-     * Writes each setting that is still built-in text into its file in the server's language, so the
-     * files show what the module does (maintainer decision 2026-09-25, UltiKits/UltiChat#18): the
-     * announcement texts, the join/quit texts, the shipped channels' display names and the two example
-     * auto-reply rules. A channel format earlier versions shipped is removed from {@code channels.yml}.
-     * <p>
-     * The text comes from this module's own jar ({@link ConfigTextDefaults#jarLanguage}), not from
-     * {@code i18n}, which reads the operator's extracted language file first: these settings are
-     * customised in the config files. Runs before anything reads them -- at start and in
-     * {@link #onReload()}, after the framework rebuilt the language -- and never from a configuration
-     * change listener, which the framework fires before it rebuilds the language. Each file that
-     * changed is saved once; a file that cannot be saved is reported and the new text is still used.
-     */
-    private void writeConfigTextInServerLanguage() {
-        Function<String, String> text = ConfigTextDefaults.jarLanguage(ChatConfig.class, getLanguageCode())::getLocalizedText;
-        AnnouncementConfig announcements = getConfig(AnnouncementConfig.class);
-        if (announcements != null) {
-            saveWrittenText(announcements, announcements.materializeText(text));
-        }
-        ChatConfig chat = getConfig(ChatConfig.class);
-        if (chat != null) {
-            saveWrittenText(chat, chat.materializeText(text));
-        }
-        ChannelConfig channels = getConfig(ChannelConfig.class);
-        if (channels != null) {
-            saveWrittenText(channels, channels.materializeText(text));
-        }
-        AutoReplyConfig autoReply = getConfig(AutoReplyConfig.class);
-        if (autoReply != null) {
-            saveWrittenText(autoReply, autoReply.materializeText(text));
-        }
-    }
-
-    private void saveWrittenText(AbstractConfigEntity config, boolean changed) {
-        if (!changed) {
-            return;
-        }
-        try {
-            config.save();
-        } catch (IOException e) {
-            addReloadWarning(i18n("config_reload_warning_writeback"), config.getConfigFilePath());
-            // One pass: the server path is inserted as written, never re-read for {ERROR}.
-            getLogger().warn(fillOnce(i18n("log_config_text_save_failed"),
-                    "{FILE}", operatorConfigFile(config.getConfigFilePath()).getPath(),
-                    "{ERROR}", String.valueOf(e.getMessage())));
-        }
-    }
-
-    /**
-     * This module's text, with a doubled apostrophe shown as one.
-     * <p>
-     * Earlier versions wrote apostrophes in their language entries doubled ({@code ''{0}''},
-     * {@code don''t}), the escape {@code java.text.MessageFormat} expects -- but nothing formats these
-     * entries with it, so players saw both characters. The jar's text is corrected, but an upgraded
-     * server keeps its already-extracted language file, whose entries win over the jar's, so the
-     * doubled text is un-doubled here, where every line of this module reads it
-     * (UltiKits/UltiChat#37, maintainer decision 2026-09-27). The one text this changes on purpose,
-     * two apostrophes meant to be shown as two, is written by nothing this module ships.
-     *
-     * @param key the language key
-     * @return the text in the server's language, each doubled apostrophe shown as one
-     */
-    @Override
-    public String i18n(String key) {
-        String text = super.i18n(key);
-        return text == null ? null : text.replace("''", "'");
-    }
-
-    @Override
-    public List<String> supported() {
-        return Arrays.asList("zh", "en");
-    }
-
-    /**
      * Tells the operator about configuration that no longer means what their own file says --
      * keys this version deleted but which an upgraded install still carries (the framework writes
      * a declared default only for a key that is missing, so it never removes one), and a value this
      * version now honours for the first time in a way that loosens detection.
      */
     private void warnAboutConfiguration() {
-        RemovedConfigKeys.warnAboutLeftovers(this::operatorConfigFile, getLogger()::warn, this);
+        RemovedConfigKeys.warnAboutLeftovers(this::operatorConfigFile, getLogger()::warn, messages);
         warnIfDuplicateWindowShortened();
         warnAboutIncompleteChannelFormats();
         warnAboutUndefinedDefaultChannel();
@@ -254,14 +194,13 @@ public class UltiChat extends UltiToolsPlugin {
         if (ChannelService.isDefined(defined, configured)) {
             return;
         }
-        addReloadWarning(i18n("config_reload_warning_fallback"), "config/channels.yml:channels.default-channel");
+        addReloadWarning("chat.config.reload.warning.fallback", "config/channels.yml:channels.default-channel");
         String used = ChannelService.resolveDefaultChannel(channels);
         String line = ChannelService.isDefined(defined, used)
-                ? i18n("log_default_channel_undefined") : i18n("log_default_channel_none_defined");
-        getLogger().warn(fillOnce(line,
-                "{FILE}", operatorConfigFile("config/channels.yml").getPath(),
-                "{CHANNEL}", String.valueOf(configured),
-                "{USED}", used));
+                ? "chat.log.default.channel.undefined" : "chat.log.default.channel.none.defined";
+        getLogger().warn(ChatText.log(messages, line,
+                Arg.string("file", operatorConfigFile("config/channels.yml").getPath()),
+                Arg.string("channel", String.valueOf(configured)), Arg.string("used", used)));
     }
 
     /**
@@ -281,7 +220,7 @@ public class UltiChat extends UltiToolsPlugin {
         ChatConfig chat = getConfig(ChatConfig.class);
         if (chat != null) {
             String sound = chat.getMentionSound();
-            if (sound != null && !sound.isEmpty() && !XSound.matchXSound(sound).isPresent()) {
+            if (sound != null && !sound.isEmpty() && MentionSounds.resolve(sound) == null) {
                 warnUnusable("config/chat.yml", "mentions.sound", sound, ChatConfig.DEFAULT_MENTION_SOUND);
             }
         }
@@ -298,20 +237,20 @@ public class UltiChat extends UltiToolsPlugin {
             String mode = def.get("mode").toString();
             String normalised = mode.toLowerCase(Locale.ROOT);
             if (!"contains".equals(normalised) && !"exact".equals(normalised) && !"regex".equals(normalised)) {
-                addReloadWarning(i18n("config_reload_warning_fallback"),
+                addReloadWarning("chat.config.reload.warning.fallback",
                         "config/autoreply.yml:autoreply.rules." + rule.getKey() + ".mode");
-                getLogger().warn(fillOnce(i18n("log_autoreply_unknown_mode"),
-                        "{FILE}", file, "{RULE}", rule.getKey(), "{VALUE}", mode));
+                getLogger().warn(ChatText.log(messages, "chat.log.autoreply.unknown.mode",
+                        Arg.string("file", file), Arg.string("rule", rule.getKey()), Arg.string("value", mode)));
             } else if ("regex".equals(normalised) && def.get("keyword") != null) {
                 String keyword = def.get("keyword").toString();
                 try {
                     Pattern.compile(keyword);
                 } catch (PatternSyntaxException e) {
-                    addReloadWarning(i18n("config_reload_warning_disabled"),
+                    addReloadWarning("chat.config.reload.warning.disabled",
                             "config/autoreply.yml:autoreply.rules." + rule.getKey() + ".keyword");
-                    getLogger().warn(fillOnce(i18n("log_autoreply_invalid_regex"),
-                            "{FILE}", file, "{RULE}", rule.getKey(), "{VALUE}", keyword,
-                            "{ERROR}", e.getDescription()));
+                    getLogger().warn(ChatText.log(messages, "chat.log.autoreply.invalid.regex",
+                            Arg.string("file", file), Arg.string("rule", rule.getKey()), Arg.string("value", keyword),
+                            Arg.string("error", e.getDescription())));
                 }
             }
         }
@@ -322,7 +261,7 @@ public class UltiChat extends UltiToolsPlugin {
             return false;
         }
         try {
-            BarColor.valueOf(value);
+            BossBar.Color.valueOf(value);
             return true;
         } catch (IllegalArgumentException e) {
             return false;
@@ -330,12 +269,10 @@ public class UltiChat extends UltiToolsPlugin {
     }
 
     private void warnUnusable(String path, String key, String value, String fallback) {
-        addReloadWarning(i18n("config_reload_warning_fallback"), path + ":" + key);
-        getLogger().warn(fillOnce(i18n("log_unusable_value"),
-                "{FILE}", operatorConfigFile(path).getPath(),
-                "{KEY}", key,
-                "{VALUE}", String.valueOf(value),
-                "{DEFAULT}", fallback));
+        addReloadWarning("chat.config.reload.warning.fallback", path + ":" + key);
+        getLogger().warn(ChatText.log(messages, "chat.log.unusable.value",
+                Arg.string("file", operatorConfigFile(path).getPath()), Arg.string("key", key),
+                Arg.string("value", String.valueOf(value)), Arg.string("default", fallback)));
     }
 
     /**
@@ -363,16 +300,15 @@ public class UltiChat extends UltiToolsPlugin {
             if (sender && text) {
                 continue;
             }
-            String line = !sender && !text ? i18n("log_channel_format_missing_both")
-                    : !sender ? i18n("log_channel_format_missing_sender")
-                    : i18n("log_channel_format_missing_message");
+            String line = !sender && !text ? "chat.log.channel.format.missing.both"
+                    : !sender ? "chat.log.channel.format.missing.sender"
+                    : "chat.log.channel.format.missing.message";
             // The channel ID and the format are the operator's own text, so the three placeholders
             // are filled in one pass: a value that happens to contain a placeholder is shown as
             // written, never expanded by a later substitution.
-            getLogger().warn(fillOnce(line,
-                    "{FILE}", operatorConfigFile("config/channels.yml").getPath(),
-                    "{CHANNEL}", channel.getKey(),
-                    "{FORMAT}", format));
+            getLogger().warn(ChatText.log(messages, line,
+                    Arg.string("file", operatorConfigFile("config/channels.yml").getPath()),
+                    Arg.string("channel", channel.getKey()), Arg.string("format", format)));
         }
     }
 
@@ -421,10 +357,9 @@ public class UltiChat extends UltiToolsPlugin {
             return;
         }
         // One pass: the server path is inserted as written, never re-read for {SECONDS}/{DEFAULT}.
-        getLogger().warn(fillOnce(i18n("log_duplicate_window_applied"),
-                "{FILE}", operatorConfigFile("config/chat.yml").getPath(),
-                "{SECONDS}", String.valueOf(window),
-                "{DEFAULT}", String.valueOf(ChatConfig.DEFAULT_DUPLICATE_WINDOW_SECONDS)));
+        getLogger().warn(ChatText.log(messages, "chat.log.duplicate.window.applied",
+                Arg.string("file", operatorConfigFile("config/chat.yml").getPath()),
+                Arg.number("seconds", window), Arg.number("default", ChatConfig.DEFAULT_DUPLICATE_WINDOW_SECONDS)));
     }
 
     /**

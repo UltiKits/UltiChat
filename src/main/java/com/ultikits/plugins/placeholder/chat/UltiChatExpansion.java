@@ -25,7 +25,6 @@ public final class UltiChatExpansion extends PlaceholderExpansion implements Run
     public static Runnable register(UltiToolsPlugin plugin, ChannelConfig config, ChannelService channels) {
         UltiChatExpansion expansion = new UltiChatExpansion(plugin, config, channels);
         if (!expansion.register()) {
-            plugin.getLogger().warn(plugin.i18n("log_placeholder_registration_failed"));
             return null;
         }
         return expansion;
@@ -61,7 +60,7 @@ public final class UltiChatExpansion extends PlaceholderExpansion implements Run
             return "";
         }
         String channel = channels.getPlayerChannel(player.getUniqueId());
-        return "channel".equals(params) ? channel : channels.getChannelDisplayName(channel);
+        return "channel".equals(params) ? channel : channels.getChannelDisplayName(channel, player);
     }
 
     /**

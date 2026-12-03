@@ -1,27 +1,36 @@
 package com.ultikits.plugins.chat.listener;
 
-import com.cryptomorin.xseries.XSound;
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.service.AntiSpamService;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.service.EmojiService;
+import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.EventListener;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import io.papermc.paper.chat.ChatRenderer;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import me.clip.placeholderapi.PlaceholderAPI;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Main chat event listener that integrates anti-spam, emoji, channel, format, and mention features.
- * 主聊天事件监听器，集成反垃圾消息、表情、频道、格式化和@提及功能。
  *
  * @author wisdomme
  * @version 1.0.0
@@ -35,6 +44,9 @@ public class ChatListener implements Listener {
     private final ChannelService channelService;
     private final EmojiService emojiService;
 
+    @Autowired
+    private Messages messages;
+
     public ChatListener(ChatConfig chatConfig, ChannelConfig channelConfig,
                         AntiSpamService antiSpamService, ChannelService channelService,
                         EmojiService emojiService) {
@@ -46,13 +58,14 @@ public class ChatListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onChat(AsyncPlayerChatEvent event) {
+    public void onChat(AsyncChatEvent event) {
         // Other listeners' refusals do not count as UltiChat anti-spam trips.
         if (event.isCancelled()) {
             return;
         }
         Player player = event.getPlayer();
-        String message = event.getMessage();
+        String original = PlainTextComponentSerializer.plainText().serialize(event.message());
+        String message = original;
 
         // 1. Anti-spam check
         if (handleAntiSpam(player, message, event)) {
@@ -66,42 +79,56 @@ public class ChatListener implements Listener {
 
         // 3. Channel recipient filtering
         if (channelConfig.isEnabled()) {
-            Set<Player> filtered = channelService.filterRecipients(player, event.getRecipients());
-            event.getRecipients().clear();
-            event.getRecipients().addAll(filtered);
+            Set<Player> recipients = new HashSet<>();
+            for (Audience viewer : event.viewers()) {
+                if (viewer instanceof Player recipient) {
+                    recipients.add(recipient);
+                }
+            }
+            Set<Player> filtered = channelService.filterRecipients(player, recipients);
+            event.viewers().removeIf(viewer -> viewer instanceof Player recipient && !filtered.contains(recipient));
         }
 
         // 4. Chat format
-        if (chatConfig.isChatFormatEnabled()) {
-            applyChatFormat(player, event);
-        }
+        Format format = chatConfig.isChatFormatEnabled() ? chatFormat(player) : null;
 
         // Color codes in message if player has permission
-        if (player.hasPermission("ultichat.color")) {
-            message = ChatColor.translateAlternateColorCodes('&', message);
-        }
+        String section = String.valueOf(LegacyComponentSerializer.SECTION_CHAR);
+        String prepared = player.hasPermission("ultichat.color")
+                ? LegacyConfigText.sectionTemplate(message) : message.replace(section, LITERAL_SECTION_MARKER);
 
         // 5. @Mentions
         if (chatConfig.isMentionsEnabled()) {
-            message = processMentions(player, message, event.getRecipients());
+            prepared = processMentions(player, prepared);
         }
 
-        event.setMessage(message);
+        if (!prepared.equals(original)) {
+            event.message(legacyLine(prepared));
+            LegacyChatMessage.remember(event, prepared.replace(LITERAL_SECTION_MARKER, section));
+        } else if (event.message().equals(Component.text(original))) {
+            LegacyChatMessage.remember(event, original);
+        }
+        if (format != null) {
+            applyChatFormat(player, event, format, prepared);
+        }
     }
 
     /**
      * Check anti-spam and cancel the event if the message is spam.
      * @return true if the event was cancelled (caller should return)
      */
-    private boolean handleAntiSpam(Player player, String message, AsyncPlayerChatEvent event) {
+    private boolean handleAntiSpam(Player player, String message, AsyncChatEvent event) {
         if (!chatConfig.isAntiSpamEnabled() || player.hasPermission("ultichat.spam.bypass")) {
             return false;
         }
-        String spamReason = antiSpamService.checkSpam(player, message);
+        AntiSpamService.Refusal spamReason = antiSpamService.checkSpam(player, message);
         if (spamReason != null) {
             event.setCancelled(true);
-            // The refusal is the language file's text, which carries its own '&' colour code.
-            player.sendMessage(ChatColor.RED + ChatColor.translateAlternateColorCodes('&', spamReason));
+            if (spamReason.seconds() == null) {
+                messages.send(player, messages.key(spamReason.key()));
+            } else {
+                messages.send(player, messages.key(spamReason.key()), Arg.number("seconds", spamReason.seconds()));
+            }
             return true;
         }
         // Always recorded, unconditionally, with no connection or session check of any kind here or
@@ -123,14 +150,23 @@ public class ChatListener implements Listener {
     /**
      * Build and apply the chat format string to the event.
      */
-    private void applyChatFormat(Player player, AsyncPlayerChatEvent event) {
+    private record Format(String template, String builtInChannel) {
+    }
+
+    private static final String CHANNEL_DISPLAY_MARKER = "\u0000channel-display\u0000";
+
+    private Format chatFormat(Player player) {
         String format = chatConfig.getChatFormat();
+        String builtInChannel = null;
 
         // With channels enabled: the channel's own format if it has one ({display} = its display
         // name), otherwise the global format with the display name in front (UltiKits/UltiChat#16).
         if (channelConfig.isEnabled()) {
             String channel = channelService.getPlayerChannel(player.getUniqueId());
-            String channelDisplay = channelService.getChannelDisplayName(channel);
+            if (channelService.builtInDisplayKey(channel) != null) {
+                builtInChannel = channel;
+            }
+            String channelDisplay = builtInChannel == null ? channelService.getChannelDisplayName(channel) : CHANNEL_DISPLAY_MARKER;
             String channelFormat = channelService.getChannelFormat(channel);
             if (channelFormat != null) {
                 format = channelFormat.replace("{display}", channelDisplay);
@@ -147,17 +183,37 @@ public class ChatListener implements Listener {
         format = format.replace("{message}", "%2$s");
 
         // Translate color codes in format
-        format = ChatColor.translateAlternateColorCodes('&', format);
+        format = LegacyConfigText.sectionTemplate(format);
 
         // PlaceholderAPI
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             format = PlaceholderAPI.setPlaceholders(player, format);
         }
 
-        // Escape stray % chars that aren't format specifiers
-        format = escapeFormatString(format);
+        return new Format(format, builtInChannel);
+    }
 
-        event.setFormat(format.replace(DISPLAY_NAME_MARKER, literalDisplayName(player)));
+    private void applyChatFormat(Player player, AsyncChatEvent event, Format format, String prepared) {
+        String displayName = LegacyConfigText.sectionTemplate(player.getDisplayName());
+        Component processed = event.message();
+        boolean fromLegacy = processed.equals(legacyLine(prepared));
+        event.renderer((source, sourceDisplayName, message, viewer) -> {
+            String line = FORMAT_SLOTS.matcher(format.template()).replaceAll(slot -> Matcher.quoteReplacement(switch (slot.group()) {
+                case "%1$s" -> SOURCE_NAME_MARKER;
+                case "%2$s" -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
+                default -> displayName;
+            }));
+            if (format.builtInChannel() != null) {
+                line = line.replace(CHANNEL_DISPLAY_MARKER, channelService.getChannelDisplayName(format.builtInChannel(), viewer));
+            }
+            return legacyLine(line).replaceText(builder -> builder.match(COMPONENT_SLOTS)
+                    .replacement((slot, ignored) -> slot.group().equals(SOURCE_NAME_MARKER) ? sourceDisplayName : message));
+        });
+    }
+
+    private static Component legacyLine(String line) {
+        return LegacyConfigText.sectionText(line).replaceText(builder -> builder.matchLiteral(LITERAL_SECTION_MARKER)
+                .replacement(String.valueOf(LegacyComponentSerializer.SECTION_CHAR)));
     }
 
     /**
@@ -165,21 +221,16 @@ public class ChatListener implements Listener {
      * '&', so no template step changes it, and no operator writes it.
      */
     private static final String DISPLAY_NAME_MARKER = "\u0000displayname\u0000";
-
-    /**
-     * The player's display name as it goes into the finished format: its '&' colour codes are
-     * translated, as they were when the name was part of the template, and every '%' is doubled so
-     * the chat line's own formatting shows it as a single '%' and treats nothing in it as a
-     * specifier.
-     */
-    private static String literalDisplayName(Player player) {
-        return ChatColor.translateAlternateColorCodes('&', player.getDisplayName()).replace("%", "%%");
-    }
+    private static final String SOURCE_NAME_MARKER = "\u0000source-displayname\u0000";
+    private static final String MESSAGE_MARKER = "\u0000source-message\u0000";
+    private static final String LITERAL_SECTION_MARKER = "\u0000literal-section\u0000";
+    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER);
+    private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
     /**
      * Process @mentions in the message. Highlights mentioned names and plays sounds.
      */
-    String processMentions(Player sender, String message, Set<Player> recipients) {
+    private String processMentions(Player sender, String message) {
         String result = message;
         for (Player online : Bukkit.getOnlinePlayers()) {
             String mention = "@" + online.getName();
@@ -195,7 +246,7 @@ public class ChatListener implements Listener {
             // Replace with formatted mention
             String mentionFormat = chatConfig.getMentionFormat();
             String formatted = mentionFormat.replace("{player}", online.getName());
-            formatted = ChatColor.translateAlternateColorCodes('&', formatted);
+            formatted = LegacyConfigText.sectionTemplate(formatted);
             result = result.replace(mention, formatted);
 
             // Play sound to mentioned player
@@ -214,38 +265,11 @@ public class ChatListener implements Listener {
         }
         // A name that is no sound plays the shipped sound instead; the operator is told at load
         // (UltiChat#warnAboutUnusableValues). An empty value, above, is silence by choice.
-        XSound sound = XSound.matchXSound(soundName)
-                .orElseGet(() -> XSound.matchXSound(ChatConfig.DEFAULT_MENTION_SOUND).orElse(null));
-        if (sound != null) {
-            player.playSound(player.getLocation(), sound.get(), 1.0f, 1.0f);
+        Sound sound = MentionSounds.resolve(soundName);
+        if (sound == null) {
+            sound = Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
         }
+        player.playSound(player.getLocation(), sound, 1.0f, 1.0f);
     }
 
-    /**
-     * Escape % characters in a format string, preserving %1$s and %2$s specifiers.
-     * 转义格式字符串中的 % 字符，保留 %1$s 和 %2$s 格式说明符。
-     */
-    static String escapeFormatString(String format) {
-        if (format == null) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < format.length(); i++) {
-            char c = format.charAt(i);
-            if (c == '%') {
-                // Check if this is %1$s or %2$s
-                if (i + 3 < format.length()
-                        && (format.charAt(i + 1) == '1' || format.charAt(i + 1) == '2')
-                        && format.charAt(i + 2) == '$'
-                        && format.charAt(i + 3) == 's') {
-                    sb.append(c); // keep as-is
-                } else {
-                    sb.append("%%");
-                }
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
-    }
 }

@@ -1,7 +1,6 @@
 package com.ultikits.plugins.chat.service;
 
 import com.ultikits.plugins.chat.config.ChatConfig;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
@@ -26,9 +25,11 @@ public class AntiSpamService {
     @Autowired
     private ChatConfig config;
 
-    /** The module, whose language file gives each refusal its text (UltiKits/UltiChat#18). */
-    @Autowired
-    private UltiToolsPlugin plugin;
+    public record Refusal(String key, Long seconds) {
+        private Refusal(String key) {
+            this(key, null);
+        }
+    }
 
     private final Map<UUID, Long> lastMessageTime = new ConcurrentHashMap<>();
 
@@ -201,7 +202,7 @@ public class AntiSpamService {
      *         {@code spam_auto_muted}/{@code spam_auto_mute_remaining} notice; colour codes not yet
      *         translated), or null if the message is allowed
      */
-    public String checkSpam(Player player, String message) {
+    public Refusal checkSpam(Player player, String message) {
         if (!config.isAntiSpamEnabled()) {
             return null;
         }
@@ -217,13 +218,13 @@ public class AntiSpamService {
     }
 
     /** Check and count atomically for this UUID; no shared mutable list or check-then-act window. */
-    private String checkWithAutoMute(AutoMuteRuntime runtime, UUID playerId, String message) {
-        String[] reply = {null};
+    private Refusal checkWithAutoMute(AutoMuteRuntime runtime, UUID playerId, String message) {
+        Refusal[] reply = {null};
         runtime.states.compute(playerId, (uuid, existing) -> {
             long now = clock.getAsLong();
             if (existing != null && existing.deadline > now) {
                 long seconds = (existing.deadline - now + 999L) / 1000L;
-                reply[0] = plugin.i18n("spam_auto_mute_remaining").replace("{0}", Long.toString(seconds));
+                reply[0] = new Refusal("chat.spam.auto.mute.remaining", seconds);
                 return existing;
             }
             AutoMuteSettings settings = runtime.settings;
@@ -239,7 +240,7 @@ public class AntiSpamService {
             if (reply[0] != null) {
                 strikes.add(now);
                 if (strikes.size() >= settings.threshold) {
-                    reply[0] = plugin.i18n("spam_auto_muted").replace("{0}", Integer.toString(settings.duration));
+                    reply[0] = new Refusal("chat.spam.auto.muted", (long) settings.duration);
                     return new AutoMuteState(settings, java.util.Collections.emptyList(),
                             now + settings.duration * 1000L);
                 }
@@ -249,24 +250,24 @@ public class AntiSpamService {
         return reply[0];
     }
 
-    private String ordinaryRefusal(UUID playerId, String message) {
-        String cooldownReason = checkCooldown(playerId);
+    private Refusal ordinaryRefusal(UUID playerId, String message) {
+        Refusal cooldownReason = checkCooldown(playerId);
         if (cooldownReason != null) {
             return cooldownReason;
         }
 
         if (isDuplicate(playerId, message)) {
-            return plugin.i18n("spam_duplicate");
+            return new Refusal("chat.spam.duplicate");
         }
 
         if (isExcessiveCaps(message)) {
-            return plugin.i18n("spam_caps");
+            return new Refusal("chat.spam.caps");
         }
 
         return null;
     }
 
-    private String checkCooldown(UUID playerId) {
+    private Refusal checkCooldown(UUID playerId) {
         Long lastTime = lastMessageTime.get(playerId);
         if (lastTime == null) {
             return null;
@@ -284,7 +285,7 @@ public class AntiSpamService {
         }
         long cooldownMs = config.getAntiSpamCooldown() * 1000L;
         if (elapsed < cooldownMs) {
-            return plugin.i18n("spam_cooldown");
+            return new Refusal("chat.spam.cooldown");
         }
         return null;
     }
