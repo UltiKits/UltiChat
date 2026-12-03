@@ -6,4 +6,4 @@ api-version: 710
 source-language: zh
 identify-string: ultichat
 authors: [ wisdomme ]
-softdepend: [ PlaceholderAPI, Vault ]
+softdepend: [ PlaceholderAPI ]

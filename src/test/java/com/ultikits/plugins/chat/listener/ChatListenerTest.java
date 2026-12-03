@@ -11,6 +11,7 @@ import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.text.Messages;
 import io.papermc.paper.chat.ChatRenderer;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import me.clip.placeholderapi.PlaceholderAPI;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.chat.SignedMessage;
 import net.kyori.adventure.text.Component;
@@ -19,7 +20,11 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -29,7 +34,11 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @UltiToolsTest(value = UltiChat.class, config = {
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.cooldown", value = "0"),
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "chat.format", value = "'&7{player}: &f{message}'")
@@ -175,6 +184,26 @@ class ChatListenerTest {
             continue;
         }
         return player;
+    }
+
+    @Test
+    @Order(Integer.MAX_VALUE)
+    void expandsTheTemplateButNotTheNicknameOrMessageWithPlaceholderApiInstalled(ServerMock server) {
+        var sender = player(server, "Sender");
+        sender.displayName(Component.text("Nick %x% {message}"));
+        String original = chat.getChatFormat();
+        MockBukkit.createMockPlugin("PlaceholderAPI");
+        try (var placeholders = mockStatic(PlaceholderAPI.class)) {
+            placeholders.when(() -> PlaceholderAPI.setPlaceholders(eq(sender), anyString()))
+                    .thenAnswer(call -> call.<String>getArgument(1).replace("%x%", "expanded"));
+            chat.setChatFormat("%x% {displayname}: {message}");
+            var event = fire(server, sender, "body %x% {message}", sender);
+            assertThat(event.isCancelled()).isFalse();
+            assertThat(plain(render(event, sender, sender)))
+                    .isEqualTo("[Global] expanded Nick %x% {message}: body %x% {message}");
+        } finally {
+            chat.setChatFormat(original);
+        }
     }
 
     static void grant(ServerMock server, Player player, String permission, boolean allowed) {

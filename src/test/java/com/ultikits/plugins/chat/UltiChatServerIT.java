@@ -9,7 +9,6 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @UltiToolsServerTest(alsoInstall = {
-        "target/paper-dependencies/Vault.jar",
         "target/paper-dependencies/PlaceholderAPI-2.12.3.jar",
         "target/paper-dependencies/ChatForwardingProbe.jar"
 })
@@ -26,7 +25,6 @@ class UltiChatServerIT {
                 "This command can only be used by players.", "此命令只能由玩家使用。");
         assertThat(server.console("channel list")).containsAnyOf(
                 "This command can only be used by players.", "此命令只能由玩家使用。");
-        assertThat(server.console("vault-info")).contains("Vault");
         assertThat(server.console("papi parse --null left_%ultichat_channel%_right"))
                 .contains("left__right");
         assertThat(server.console("papi parse --null left_%ultichat_missing%_right"))

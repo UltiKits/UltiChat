@@ -10,6 +10,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - UltiChat 3 targets Paper 26.3, Java 25, and UltiTools-API 7.1.0 (`api-version: 710`). If installed, PlaceholderAPI must be 2.12.3 or later.
+- Removed UltiChat's unused Vault soft dependency. PlaceholderAPI support is unchanged; any requirements of third-party PlaceholderAPI expansions still apply.
+- 移除 UltiChat 未使用的 Vault 软依赖。PlaceholderAPI 支持不变，第三方 PlaceholderAPI 扩展仍需满足各自的依赖要求。
 - Chat uses Paper's Adventure chat renderer. Existing `&` configuration colours work as before, and player chat is not interpreted as MiniMessage.
 - Chat is handled only on Paper's `AsyncChatEvent`. Paper dispatches `AsyncPlayerChatEvent` first, so legacy forwarding plugins can read messages before UltiChat blocks spam. Set `UseModernPaperChatEvent: true` in DiscordSRV; forwarders without modern event support are incompatible.
 - 聊天仅通过 Paper 的 `AsyncChatEvent` 处理。Paper 先派发旧版聊天事件，旧转发插件可能在 UltiChat 拦截刷屏之前读到消息。DiscordSRV 须设置 `UseModernPaperChatEvent: true`；不支持现代聊天事件的转发插件不兼容。
