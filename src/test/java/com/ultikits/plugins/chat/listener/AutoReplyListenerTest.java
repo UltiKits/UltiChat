@@ -13,6 +13,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.ServerMock;
 
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AutoReplyListenerTest {
     @Autowired private AutoReplyConfig config;
 
+    @BeforeEach
     @AfterEach
     void clearCooldowns() {
         AutoReplyListener.LAST_REPLY_TIME.clear();

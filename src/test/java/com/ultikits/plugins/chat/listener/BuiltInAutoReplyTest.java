@@ -15,6 +15,7 @@ import net.kyori.adventure.chat.SignedMessage;
 import net.kyori.adventure.text.Component;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,6 +42,11 @@ class BuiltInAutoReplyTest {
     private Messages messages;
     @Autowired
     private LocaleResolver locales;
+
+    @AfterEach
+    void clearCooldowns() {
+        AutoReplyListener.LAST_REPLY_TIME.clear();
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"server IP", "服务器IP", "rules", "规则"})
