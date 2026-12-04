@@ -1,16 +1,26 @@
 # UltiChat
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-6.3.0-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
 智能聊天管理模块 / Smart Chat Management Module
 
-需要 UltiTools-API 6.3.0 或更高版本；更早的框架会拒绝加载本模块（本模块声明 `api-version: 630`）。
+需要 UltiTools-API 7.1.0 或更高版本；如使用 PlaceholderAPI，请安装 2.12.3 或更高版本。
 
-Requires UltiTools-API 6.3.0 or later; an older framework refuses to load this module (it declares `api-version: 630`).
+Requires UltiTools-API 7.1.0 or later (`api-version: 710`). Optional PlaceholderAPI integration requires version 2.12.3 or later.
 
 从 UltiEssentials 提取的独立聊天功能模块，提供自动回复、聊天格式、公告广播、频道系统等 8 大功能。
 
 Standalone chat module extracted from UltiEssentials with 8 features: auto-reply, chat format, announcements, channels, mentions, anti-spam, join/quit messages, and custom emojis.
+
+### 从 6.x 升级 / Upgrading from 6.x
+
+Back up the module JAR and configuration before upgrading. Existing configuration still accepts `&` colours and legacy mention sound names. Custom `lang/` entries are not imported automatically: use the [message key table](docs/migration-6x-to-7x.md) to copy your customised entries to `plugins/UltiTools/pluginConfig/UltiTools-Chat/messages/<locale>.yml` and convert them to MiniMessage. Restart after replacing the JAR; use `/ul reload UltiTools-Chat` when editing message overrides.
+
+UltiChat handles chat only on Paper's `AsyncChatEvent`. Paper dispatches the legacy `AsyncPlayerChatEvent` first, so legacy forwarding plugins can read a message before UltiChat's anti-spam check blocks it. Set `UseModernPaperChatEvent: true` in DiscordSRV. Forwarders that do not support the modern event are incompatible.
+
+UltiChat 仅处理 Paper 的 `AsyncChatEvent`。Paper 先派发旧版 `AsyncPlayerChatEvent`，监听旧事件的转发插件可能在 UltiChat 拦截刷屏消息前读到它。DiscordSRV 须设置 `UseModernPaperChatEvent: true`；不支持现代聊天事件的转发插件不兼容。
+
+Built-in texts display in each recipient's language without rewriting your settings. The two example auto-replies accept both English and Chinese keywords under `language: auto`; a fixed language accepts only its own keywords. If you edit either the keyword or response, the whole rule uses the values you set.
 
 ## 功能 / Features
 

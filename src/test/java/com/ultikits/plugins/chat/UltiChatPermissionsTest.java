@@ -56,7 +56,6 @@ class UltiChatPermissionsTest {
         Files.write(file.toPath(), "anti-spam:\n  enabled: true\n".getBytes(StandardCharsets.UTF_8));
         UltiChat plugin = mock(UltiChat.class);
         when(plugin.getLogger()).thenReturn(mock(PluginLogger.class));
-        when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
         when(plugin.operatorConfigFile(anyString())).thenAnswer(inv -> new File(dir, inv.<String>getArgument(0)));
         when(plugin.registerSelf()).thenCallRealMethod();
         doCallRealMethod().when(plugin).registerCommandPermissions();

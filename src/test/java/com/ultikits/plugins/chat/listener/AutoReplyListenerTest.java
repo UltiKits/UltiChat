@@ -1,655 +1,127 @@
 package com.ultikits.plugins.chat.listener;
 
+import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.config.AutoReplyConfig;
-import com.ultikits.plugins.chat.service.AutoReplyService;
-import com.ultikits.plugins.chat.utils.ChatTestHelper;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.PluginManager;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.junit.jupiter.api.*;
-import org.mockito.ArgumentCaptor;
+import com.ultikits.plugins.chat.config.ChatConfig;
+import com.ultikits.plugins.chat.text.LegacyConfigText;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.annotations.Scheduled;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.time.TestTime;
+import net.kyori.adventure.text.Component;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.ServerMock;
 
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static com.ultikits.plugins.chat.listener.ChatListenerTest.event;
+import static com.ultikits.plugins.chat.listener.ChatListenerTest.fire;
+import static com.ultikits.plugins.chat.listener.ChatListenerTest.grant;
+import static com.ultikits.plugins.chat.listener.ChatListenerTest.player;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Tests for AutoReplyListener — match dispatch, cooldown, bypass,
- * multi-line response, placeholder replacement, and command execution.
- *
- * @author wisdomme
- * @version 1.0.0
- */
-@DisplayName("AutoReplyListener Tests")
+@UltiToolsTest(value = UltiChat.class, config = {
+        @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.enabled", value = "false"),
+        @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.cooldown", value = "5"),
+        @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.rules",
+                value = "{rules-info: {keyword: rules}, greeting: {keyword: hello, response: ['&aHi {player}', '&bSecond line'], permission: test.reply, commands: ['replyprobe {player}']}, silent: {keyword: quiet, mode: exact}}")
+})
 class AutoReplyListenerTest {
-
-    private AutoReplyListener listener;
-    private AutoReplyConfig config;
-    private AutoReplyService autoReplyService;
-    private Player player;
-    private UUID playerUuid;
+    @Autowired private AutoReplyConfig config;
 
     @BeforeEach
-    void setUp() throws Exception {
-        ChatTestHelper.setUp();
-
-        config = new AutoReplyConfig();
-        config.setEnabled(true);
-        config.setCooldown(10);
-
-        autoReplyService = mock(AutoReplyService.class);
-
-        listener = new AutoReplyListener();
-        ChatTestHelper.setField(listener, "config", config);
-        ChatTestHelper.setField(listener, "autoReplyService", autoReplyService);
-
-        playerUuid = UUID.randomUUID();
-        player = ChatTestHelper.createMockPlayer("TestPlayer", playerUuid);
-        lenient().when(player.hasPermission(anyString())).thenReturn(false);
-
-        // Clear static cooldown map
-        clearCooldownMap();
-    }
-
     @AfterEach
-    void tearDown() throws Exception {
-        ChatTestHelper.tearDown();
-        clearCooldownMap();
-    }
-
-    @SuppressWarnings("unchecked")
-    private void clearCooldownMap() throws Exception {
+    void clearCooldowns() {
         AutoReplyListener.LAST_REPLY_TIME.clear();
     }
 
-    private AsyncPlayerChatEvent createChatEvent(String message) {
-        return new AsyncPlayerChatEvent(true, player, message, new HashSet<Player>());
-    }
-
-    private Map.Entry<String, Map<String, Object>> createMatchEntry(String name, Map<String, Object> rule) {
-        return new AbstractMap.SimpleEntry<>(name, rule);
-    }
-
-    private Map<String, Object> createSimpleRule(String response) {
-        Map<String, Object> rule = new HashMap<>();
-        rule.put("keyword", "test");
-        rule.put("response", response);
-        rule.put("mode", "contains");
-        return rule;
-    }
-
-    // ============================
-    // Basic matching
-    // ============================
-
-    @Nested
-    @DisplayName("Basic Auto-Reply")
-    class BasicAutoReplyTests {
-
-        @Test
-        @DisplayName("Should send reply when match found")
-        void shouldSendReplyOnMatch() {
-            Map<String, Object> rule = createSimpleRule("Hello, welcome!");
-            when(autoReplyService.findMatch("test message")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Hello, welcome!");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test message"));
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("Hello, welcome!");
-        }
-
-        @Test
-        @DisplayName("Should not send reply when no match")
-        void shouldNotSendReplyWhenNoMatch() {
-            when(autoReplyService.findMatch(anyString())).thenReturn(null);
-
-            listener.onPlayerChat(createChatEvent("random message"));
-
-            verify(player, never()).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should translate color codes in response")
-        void shouldTranslateColorCodes() {
-            Map<String, Object> rule = createSimpleRule("&aGreen &cRed");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("&aGreen &cRed");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            // ChatColor.translateAlternateColorCodes converts & to section sign
-            assertThat(captor.getValue()).contains("\u00a7aGreen");
-            assertThat(captor.getValue()).contains("\u00a7cRed");
-        }
-    }
-
-    // ============================
-    // Disabled feature
-    // ============================
-
-    @Nested
-    @DisplayName("Disabled Feature")
-    class DisabledFeatureTests {
-
-        @Test
-        @DisplayName("Should skip when auto-reply is disabled")
-        void shouldSkipWhenDisabled() {
-            config.setEnabled(false);
-
-            listener.onPlayerChat(createChatEvent("test message"));
-
-            verify(autoReplyService, never()).findMatch(anyString());
-            verify(player, never()).sendMessage(anyString());
-        }
-    }
-
-    // ============================
-    // Bypass permission
-    // ============================
-
-    @Nested
-    @DisplayName("Bypass Permission")
-    class BypassPermissionTests {
-
-        @Test
-        @DisplayName("Should skip when player has bypass permission")
-        void shouldSkipWhenBypass() {
-            when(player.hasPermission("ultichat.autoreply.bypass")).thenReturn(true);
-
-            listener.onPlayerChat(createChatEvent("test message"));
-
-            verify(autoReplyService, never()).findMatch(anyString());
-            verify(player, never()).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should proceed when player does not have bypass permission")
-        void shouldProceedWithoutBypass() {
-            when(player.hasPermission("ultichat.autoreply.bypass")).thenReturn(false);
-            when(autoReplyService.findMatch(anyString())).thenReturn(null);
-
-            listener.onPlayerChat(createChatEvent("test message"));
-
-            verify(autoReplyService).findMatch("test message");
-        }
-    }
-
-    // ============================
-    // Cooldown
-    // ============================
-
-    @Nested
-    @DisplayName("Cooldown")
-    class CooldownTests {
-
-        @Test
-        @DisplayName("Should enforce cooldown between replies")
-        void shouldEnforceCooldown() {
-            config.setCooldown(60);
-
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch(anyString())).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            // First message should reply
-            listener.onPlayerChat(createChatEvent("test 1"));
-            verify(player, times(1)).sendMessage(anyString());
-
-            // Second message within cooldown should not reply
-            listener.onPlayerChat(createChatEvent("test 2"));
-            verify(player, times(1)).sendMessage(anyString()); // still 1
-        }
-
-        @Test
-        @DisplayName("Should allow reply when cooldown is 0")
-        void shouldAllowReplyWhenCooldownZero() {
-            config.setCooldown(0);
-
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch(anyString())).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test 1"));
-            listener.onPlayerChat(createChatEvent("test 2"));
-
-            verify(player, times(2)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should track cooldown per player")
-        void shouldTrackCooldownPerPlayer() {
-            config.setCooldown(60);
-
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch(anyString())).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            // Player 1 triggers
-            listener.onPlayerChat(createChatEvent("test"));
-            verify(player, times(1)).sendMessage(anyString());
-
-            // Player 2 should also trigger (different UUID)
-            Player player2 = ChatTestHelper.createMockPlayer("Player2", UUID.randomUUID());
-            when(player2.hasPermission(anyString())).thenReturn(false);
-            AsyncPlayerChatEvent event2 = new AsyncPlayerChatEvent(true, player2, "test", new HashSet<Player>());
-            listener.onPlayerChat(event2);
-            verify(player2, times(1)).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should record cooldown timestamp after reply")
-        void shouldRecordCooldownTimestamp() {
-            config.setCooldown(60);
-
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch(anyString())).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(playerUuid);
-        }
-
-        @Test
-        @DisplayName("Should not record cooldown when no match")
-        void shouldNotRecordCooldownWhenNoMatch() {
-            when(autoReplyService.findMatch(anyString())).thenReturn(null);
-
-            listener.onPlayerChat(createChatEvent("no match"));
-
-            assertThat(AutoReplyListener.LAST_REPLY_TIME).doesNotContainKey(playerUuid);
-        }
-    }
-
-    // ============================
-    // Multi-line response
-    // ============================
-
-    @Nested
-    @DisplayName("Multi-line Response")
-    class MultiLineResponseTests {
-
-        @Test
-        @DisplayName("Should send multiple lines for list response")
-        void shouldSendMultipleLines() {
-            Map<String, Object> rule = createSimpleRule("placeholder");
-            List<String> lines = Arrays.asList("Line 1", "Line 2", "Line 3");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn(lines);
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, times(3)).sendMessage(captor.capture());
-            assertThat(captor.getAllValues()).containsExactly("Line 1", "Line 2", "Line 3");
-        }
-
-        @Test
-        @DisplayName("Should translate color codes in multi-line response")
-        void shouldTranslateColorsInMultiLine() {
-            Map<String, Object> rule = createSimpleRule("placeholder");
-            List<String> lines = Arrays.asList("&aLine 1", "&bLine 2");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn(lines);
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, times(2)).sendMessage(captor.capture());
-            assertThat(captor.getAllValues().get(0)).contains("\u00a7a");
-            assertThat(captor.getAllValues().get(1)).contains("\u00a7b");
-        }
-    }
-
-    // ============================
-    // {player} placeholder
-    // ============================
-
-    @Nested
-    @DisplayName("Player Placeholder")
-    class PlayerPlaceholderTests {
-
-        @Test
-        @DisplayName("Should replace {player} with player name in response")
-        void shouldReplacePlaceholder() {
-            Map<String, Object> rule = createSimpleRule("Hello, {player}!");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Hello, {player}!");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            assertThat(captor.getValue()).isEqualTo("Hello, TestPlayer!");
-        }
-
-        @Test
-        @DisplayName("Should replace {player} in multi-line response")
-        void shouldReplacePlaceholderInMultiLine() {
-            Map<String, Object> rule = createSimpleRule("placeholder");
-            List<String> lines = Arrays.asList("Welcome {player}", "Enjoy {player}");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn(lines);
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, times(2)).sendMessage(captor.capture());
-            assertThat(captor.getAllValues()).allMatch(msg -> msg.contains("TestPlayer"));
-        }
-    }
-
-    // ============================
-    // Rule permissions
-    // ============================
-
-    @Nested
-    @DisplayName("Rule Permissions")
-    class RulePermissionTests {
-
-        @Test
-        @DisplayName("Should skip rule when player lacks rule permission")
-        void shouldSkipWhenLacksPermission() {
-            Map<String, Object> rule = createSimpleRule("VIP response");
-            rule.put("permission", "ultichat.vip");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(player.hasPermission("ultichat.vip")).thenReturn(false);
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(player, never()).sendMessage(contains("VIP response"));
-        }
-
-        @Test
-        @DisplayName("Should send response when player has rule permission")
-        void shouldSendWhenHasPermission() {
-            Map<String, Object> rule = createSimpleRule("VIP response");
-            rule.put("permission", "ultichat.vip");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("VIP response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-            when(player.hasPermission("ultichat.vip")).thenReturn(true);
-            // bypass must be false
-            when(player.hasPermission("ultichat.autoreply.bypass")).thenReturn(false);
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should not check permission when not set in rule")
-        void shouldNotCheckWhenNoPermission() {
-            Map<String, Object> rule = createSimpleRule("Public response");
-            // no "permission" key
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Public response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("Should treat empty permission string as no permission required")
-        void shouldTreatEmptyPermissionAsNone() {
-            Map<String, Object> rule = createSimpleRule("Response");
-            rule.put("permission", "");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(player).sendMessage(anyString());
-        }
-    }
-
-    // ============================
-    // Console commands
-    // ============================
-
-    @Nested
-    @DisplayName("Console Commands")
-    class ConsoleCommandTests {
-
-        @Test
-        @DisplayName("Should dispatch commands via scheduler when UltiTools plugin present")
-        void shouldDispatchCommands() {
-            Map<String, Object> rule = createSimpleRule("Response");
-            List<String> commands = Arrays.asList("say hello", "give {player} diamond 1");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(commands);
-
-            Plugin mockBukkitPlugin = mock(Plugin.class);
-            PluginManager pm = Bukkit.getPluginManager();
-            when(pm.getPlugin("UltiTools")).thenReturn(mockBukkitPlugin);
-
-            BukkitScheduler scheduler = Bukkit.getScheduler();
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(scheduler).runTask(eq(mockBukkitPlugin), any(Runnable.class));
-        }
-
-        @Test
-        @DisplayName("Should not dispatch when UltiTools plugin is not present")
-        void shouldNotDispatchWhenNoPlugin() {
-            Map<String, Object> rule = createSimpleRule("Response");
-            List<String> commands = Arrays.asList("say hello");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(commands);
-
-            // Plugin returns null (default from ChatTestHelper)
-            BukkitScheduler scheduler = Bukkit.getScheduler();
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(scheduler, never()).runTask(any(Plugin.class), any(Runnable.class));
-        }
-
-        @Test
-        @DisplayName("Should not schedule when commands list is empty")
-        void shouldNotScheduleWhenNoCommands() {
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            BukkitScheduler scheduler = Bukkit.getScheduler();
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(scheduler, never()).runTask(any(Plugin.class), any(Runnable.class));
-        }
-    }
-
-    // ============================
-    // Null response
-    // ============================
-
-    @Nested
-    @DisplayName("Null Response")
-    class NullResponseTests {
-
-        @Test
-        @DisplayName("Should not send message when response is null")
-        void shouldNotSendWhenResponseNull() {
-            Map<String, Object> rule = createSimpleRule("irrelevant");
-            when(autoReplyService.findMatch("test")).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn(null);
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(player, never()).sendMessage(anyString());
-        }
-    }
-
-    // ==================== UltiKits/UltiChat#34 ====================
-
-    /**
-     * The cooldown table keeps an entry only while some allowed {@code autoreply.cooldown} (at most
-     * 300 seconds) could still block its player. An entry past the current cooldown but younger
-     * than that is kept, so raising the cooldown and reloading still counts it.
-     */
-    @Nested
-    @DisplayName("Cooldown entries no allowed cooldown can reach are dropped (UltiKits/UltiChat#34)")
-    class ExpiredEntries {
-
-        private static final long LONGEST_ALLOWED_MS = 300_000L;
-
-        private void matchEverything() {
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch(anyString())).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
-        }
-
-        @Test
-        @DisplayName("a reply no longer sweeps other players' entries as a side effect (UltiKits/UltiChat#40 review, Codex round 6): the scheduled sweep does it instead")
-        void replyDoesNotSweepOtherPlayersEntries() {
-            matchEverything();
-            UUID other = UUID.randomUUID();
-            long now = System.currentTimeMillis();
-            AutoReplyListener.LAST_REPLY_TIME.put(other, now - LONGEST_ALLOWED_MS - 1_000L);
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            assertThat(AutoReplyListener.LAST_REPLY_TIME)
-                    .as("an unrelated write no longer re-touches another player's own entry at all")
-                    .containsKey(other)
-                    .containsKey(playerUuid);
-        }
-
-        @Test
-        @DisplayName("the scheduled sweep drops other players' entries older than the longest allowed cooldown, once called")
-        void scheduledSweepDropsExpiredEntries() {
-            UUID gone = UUID.randomUUID();
-            UUID recent = UUID.randomUUID();
-            long now = System.currentTimeMillis();
-            AutoReplyListener.LAST_REPLY_TIME.put(gone, now - LONGEST_ALLOWED_MS - 1_000L);
-            AutoReplyListener.LAST_REPLY_TIME.put(recent, now - 20_000L);
-
-            listener.sweepExpiredEntries();
-
-            assertThat(AutoReplyListener.LAST_REPLY_TIME)
-                    .doesNotContainKey(gone)
-                    .as("past the current 10-second cooldown, but a raised cooldown could still reach it")
-                    .containsKey(recent);
-        }
-
-        @Test
-        @DisplayName("the scheduled sweep is annotated with a literal, fixed period -- not config-bound")
-        void scheduledSweepIsLiteralNotConfigBound() throws Exception {
-            java.lang.reflect.Method sweep = AutoReplyListener.class.getDeclaredMethod("sweepExpiredEntries");
-            com.ultikits.ultitools.annotations.Scheduled annotation =
-                    sweep.getAnnotation(com.ultikits.ultitools.annotations.Scheduled.class);
-            assertThat(annotation).as("must be @Scheduled at all").isNotNull();
-            assertThat(annotation.period()).isEqualTo(1200);
-            assertThat(annotation.async()).isFalse();
-            assertThat(annotation.periodKey()).as("literal, not config-bound").isEmpty();
-        }
-
-        @Test
-        @DisplayName("reading a player's own expired entry drops it, even when nothing matches")
-        void readDropsOwnExpiredEntry() {
-            when(autoReplyService.findMatch(anyString())).thenReturn(null);
-            AutoReplyListener.LAST_REPLY_TIME.put(playerUuid,
-                    System.currentTimeMillis() - LONGEST_ALLOWED_MS - 1_000L);
-
-            listener.onPlayerChat(createChatEvent("no match"));
-
-            assertThat(AutoReplyListener.LAST_REPLY_TIME).doesNotContainKey(playerUuid);
-        }
-
-        @Test
-        @DisplayName("control: at the longest cooldown, an entry inside it still blocks and is kept")
-        void longestCooldownStillBlocks() {
-            config.setCooldown(300);
-            matchEverything();
-            AutoReplyListener.LAST_REPLY_TIME.put(playerUuid, System.currentTimeMillis() - 200_000L);
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            verify(player, never()).sendMessage(anyString());
-            assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(playerUuid);
-        }
-
-        @Test
-        @DisplayName("the longest cooldown the setting accepts is the one the table is kept for")
-        void rangeMatchesTheKeptWindow() throws Exception {
-            com.ultikits.ultitools.annotations.config.Range range = AutoReplyConfig.class
-                    .getDeclaredField("cooldown").getAnnotation(com.ultikits.ultitools.annotations.config.Range.class);
-            assertThat((long) range.max() * 1000L).isEqualTo(LONGEST_ALLOWED_MS);
-        }
-    }
-
-    // ==================== UltiKits/UltiChat#40 review, maintainer decision 2026-09-29 ====================
-
-    /**
-     * A per-connection generation number was tried on this table for one review round and reverted
-     * on the next: {@code LAST_REPLY_TIME} is exactly the same shape of per-UUID state
-     * {@link ChatListener}'s anti-spam maps are, and the maintainer's final decision for both is the
-     * same -- a reconnect is not something either table needs to react to at all. This class'
-     * cooldown write was already unconditional before that generation number was ever added (this is
-     * the one table in this module that had the self-expiring, connection-blind shape from the start),
-     * so reverting it is a return to how it always worked, not a new design.
-     */
-    @Nested
-    @DisplayName("The cooldown write is unconditional -- no connection check of any kind (maintainer decision 2026-09-29)")
-    class ReconnectDoesNotAffectTheCooldownWrite {
-
-        @Test
-        @DisplayName("The write proceeds regardless of any prior connection history for this UUID")
-        void writeAlwaysProceeds() {
-            matchEverythingHelper();
-
-            listener.onPlayerChat(createChatEvent("test"));
-
-            assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(playerUuid);
-            verify(player).sendMessage(anyString());
-        }
-
-        @Test
-        @DisplayName("AutoReplyListener declares no field of any connection-registry type")
-        void listenerHoldsNoConnectionRegistryReference() {
-            for (java.lang.reflect.Field field : AutoReplyListener.class.getDeclaredFields()) {
-                assertThat(field.getType().getSimpleName())
-                        .as("a leftover field would mean this class still depends on connection "
-                                + "tracking, contradicting this decision")
-                        .doesNotContain("ConnectionRegistry");
+    @Test
+    void permittedRuleSendsLiteralLegacyLinesAndDispatchesTheConsoleCommandOnATick(ServerMock server) {
+        var sender = player(server, "Tester");
+        grant(server, sender, "test.reply", true);
+        var arguments = new ArrayList<String>();
+        server.getCommandMap().register("test", new Command("replyprobe") {
+            @Override
+            public boolean execute(CommandSender source, String label, String[] args) {
+                assertThat(source).isSameAs(server.getConsoleSender());
+                arguments.addAll(List.of(args));
+                return true;
             }
-        }
+        });
+        fire(server, sender, "hello everyone", sender);
+        assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("&aHi Tester"));
+        assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("&bSecond line"));
+        assertThat(arguments).isEmpty();
+        new TestTime(server).advanceTicks(1);
+        assertThat(arguments).containsExactly("Tester");
+    }
 
-        private void matchEverythingHelper() {
-            Map<String, Object> rule = createSimpleRule("Response");
-            when(autoReplyService.findMatch(anyString())).thenReturn(createMatchEntry("r1", rule));
-            when(autoReplyService.getResponse(rule)).thenReturn("Response");
-            when(autoReplyService.getCommands(rule)).thenReturn(Collections.<String>emptyList());
+    @Test
+    void ignoresNonMatchesMissingPermissionBypassDisabledAndCancelledEvents(ServerMock server) {
+        var sender = player(server, "Tester");
+        fire(server, sender, "unrelated", sender);
+        fire(server, sender, "hello", sender);
+        grant(server, sender, "test.reply", true);
+        grant(server, sender, "ultichat.autoreply.bypass", true);
+        fire(server, sender, "hello", sender);
+        grant(server, sender, "ultichat.autoreply.bypass", false);
+        config.setEnabled(false);
+        fire(server, sender, "hello", sender);
+        config.setEnabled(true);
+        var cancelled = event(sender, "hello", Set.of(sender));
+        cancelled.setCancelled(true);
+        server.getPluginManager().callEvent(cancelled);
+        assertThat(sender.nextComponentMessage()).isNull();
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).isEmpty();
+        fire(server, sender, "quiet", sender);
+        assertThat(sender.nextComponentMessage()).isNull();
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
+    }
+
+    @Test
+    void cooldownSurvivesReconnectAndDoesNotAffectOtherUuids(ServerMock server) {
+        var first = player(server, "First");
+        var second = player(server, "Second");
+        fire(server, first, "rules", first);
+        assertThat(first.nextComponentMessage()).isNotNull();
+        assertThat(first.disconnect()).isTrue();
+        assertThat(first.reconnect()).isTrue();
+        while (first.nextComponentMessage() != null) {
+            continue;
         }
+        fire(server, first, "rules", first);
+        assertThat(first.nextComponentMessage()).isNull();
+        fire(server, second, "rules", second);
+        assertThat(second.nextComponentMessage()).isNotNull();
+    }
+
+    @Test
+    void expiredEntryIsRemovedOnReadAndOthersOnlyOnTheFixedSweep(ServerMock server) throws Exception {
+        var sender = player(server, "Tester");
+        UUID unrelated = UUID.randomUUID();
+        long old = System.currentTimeMillis() - AutoReplyConfig.MAX_COOLDOWN_SECONDS * 1000L - 1000;
+        AutoReplyListener.LAST_REPLY_TIME.putAll(Map.of(sender.getUniqueId(), old, unrelated, old));
+        fire(server, sender, "unmatched", sender);
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsOnlyKeys(unrelated);
+        var schedule = AutoReplyListener.class.getMethod("sweepExpiredEntries").getAnnotation(Scheduled.class);
+        assertThat(schedule.period()).isEqualTo(1200);
+        var time = new TestTime(server);
+        long untilSweep = 1 + Math.floorMod(-org.bukkit.Bukkit.getCurrentTick(), schedule.period());
+        time.advanceTicksFor(untilSweep, schedule);
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).isEmpty();
+        AutoReplyListener.LAST_REPLY_TIME.put(unrelated, old);
+        time.advanceTicksFor(1199, schedule);
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsOnlyKeys(unrelated);
+        time.advanceTicksFor(1, schedule);
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).isEmpty();
     }
 }

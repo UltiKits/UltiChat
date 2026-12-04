@@ -1,0 +1,18 @@
+{
+  "config_announcement_chat_prefix": "&6[Announcement] &f",
+  "config_announcement_chat_messages": "Welcome! Type /help for assistance.\nPlease follow server rules!",
+  "config_announcement_bossbar_messages": "&eWelcome to the server!",
+  "config_announcement_title_messages": "&6Welcome!||&7Enjoy your stay",
+  "config_join_message_format": "&a[+] &e%player_name% &7joined the server",
+  "config_quit_message_format": "&c[-] &e%player_name% &7left the server",
+  "config_welcome_lines": "&7========================================\n&6Welcome, &e%player_name%&6!\n&7Online: &f%online_players%&7/&f%max_players%\n&7========================================",
+  "config_join_title_main": "&6Welcome Back",
+  "config_first_join_message": "&6Welcome new player &e%player_name%&6!",
+  "config_channel_global_display_name": "&f[Global]",
+  "config_channel_local_display_name": "&a[Local]",
+  "config_channel_staff_display_name": "&c[Staff]",
+  "config_autoreply_server_ip_keyword": "server IP",
+  "config_autoreply_server_ip_response": "Server address: play.example.com",
+  "config_autoreply_rules_info_keyword": "rules",
+  "config_autoreply_rules_info_response": "Please check /rules for server rules."
+}

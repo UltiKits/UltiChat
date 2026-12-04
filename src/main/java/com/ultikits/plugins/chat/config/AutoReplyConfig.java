@@ -11,17 +11,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Auto-reply settings.
- * <p>
- * The keyword and response of the two example rules are written in the server's language when the
- * module starts and after {@code /ul reload} ({@link #materializeText}); see {@link ConfigTextDefaults}.
  */
 @Getter
 @Setter
@@ -44,14 +41,14 @@ public class AutoReplyConfig extends AbstractConfigEntity {
      */
     public static final int MAX_COOLDOWN_SECONDS = 300;
 
-    @ConfigEntry(path = "autoreply.enabled", comment = "Enable auto-reply / 启用自动回复")
+    @ConfigEntry(path = "autoreply.enabled", comment = "{chat.config.comment.autoreply.enabled}", previousComments = "Enable auto-reply / 启用自动回复")
     private boolean enabled = true;
 
     @Range(min = 0, max = MAX_COOLDOWN_SECONDS)
-    @ConfigEntry(path = "autoreply.cooldown", comment = "Global cooldown between auto-replies (seconds) / 全局冷却(秒)")
+    @ConfigEntry(path = "autoreply.cooldown", comment = "{chat.config.comment.autoreply.cooldown}", previousComments = "Global cooldown between auto-replies (seconds) / 全局冷却(秒)")
     private int cooldown = 10;
 
-    @ConfigEntry(path = "autoreply.rules", comment = "Auto-reply rules / 自动回复规则")
+    @ConfigEntry(path = "autoreply.rules", comment = "{chat.config.comment.autoreply.rules}", previousComments = "Auto-reply rules / 自动回复规则")
     private Map<String, Map<String, Object>> rules = new HashMap<String, Map<String, Object>>() {{
         HashMap<String, Object> rule1 = new HashMap<>();
         rule1.put("keyword", SHIPPED_RULES.get("server-ip").get(0));
@@ -72,53 +69,32 @@ public class AutoReplyConfig extends AbstractConfigEntity {
         super("config/autoreply.yml");
     }
 
-    /**
-     * Replaces each example rule whose keyword and response are still built-in text with the pair in
-     * the server's language (maintainer decision 2026-09-25, UltiKits/UltiChat#18). The two are compared
-     * together: a rule is built-in only when its pair is exactly the pair an earlier version shipped or
-     * the pair of one language this jar ships; any other rule is the operator's. A changed rule is
-     * replaced by a copy holding every other key as it was.
-     *
-     * @param text the module jar's text for a catalogue key, in the language the framework loads
-     * @return whether any rule changed, so the caller saves the file once
-     */
-    public boolean materializeText(Function<String, String> text) {
-        if (rules == null) {
-            return false;
+    public static boolean isBuiltInRule(String name, Map<String, Object> rule) {
+        List<String> original = SHIPPED_RULES.get(name);
+        return original != null
+                && ConfigTextDefaults.isBuiltIn(historicalKey(name, "keyword"), rule.get("keyword"), original.getFirst())
+                && ConfigTextDefaults.isBuiltIn(historicalKey(name, "response"), rule.get("response"), original.getLast());
+    }
+
+    public static List<String> builtInKeywords(String name, Optional<Locale> forced, Locale fallback) {
+        String key = historicalKey(name, "keyword");
+        if (forced.isPresent()) {
+            String keyword = ConfigTextDefaults.historical(key, forced.get().getLanguage());
+            if (keyword == null) {
+                keyword = ConfigTextDefaults.historical(key, fallback.getLanguage());
+            }
+            return List.of(keyword == null ? SHIPPED_RULES.get(name).getFirst() : keyword);
         }
-        Map<String, Map<String, String>> jar = ConfigTextDefaults.jarCatalogues(AutoReplyConfig.class);
-        boolean changed = false;
-        for (Map.Entry<String, List<String>> shipped : SHIPPED_RULES.entrySet()) {
-            Map<String, Object> rule = rules.get(shipped.getKey());
-            if (rule == null || !(rule.get("keyword") instanceof String) || !(rule.get("response") instanceof String)) {
-                continue;
-            }
-            String prefix = "config_autoreply_" + shipped.getKey().replace('-', '_');
-            String keywordKey = prefix + "_keyword";
-            String responseKey = prefix + "_response";
-            String keyword = ConfigTextDefaults.currentText(text, "", keywordKey);
-            String response = ConfigTextDefaults.currentText(text, "", responseKey);
-            if (keyword == null || response == null) {
-                continue;
-            }
-            Set<List<String>> tracked = new LinkedHashSet<>();
-            tracked.add(shipped.getValue());
-            for (Map<String, String> catalogue : jar.values()) {
-                if (catalogue.containsKey(keywordKey) && catalogue.containsKey(responseKey)) {
-                    tracked.add(Arrays.asList(catalogue.get(keywordKey), catalogue.get(responseKey)));
-                }
-            }
-            List<String> value = Arrays.asList((String) rule.get("keyword"), (String) rule.get("response"));
-            List<String> current = Arrays.asList(keyword, response);
-            if (value.equals(current) || !tracked.contains(value)) {
-                continue;
-            }
-            Map<String, Object> updated = new LinkedHashMap<>(rule);
-            updated.put("keyword", keyword);
-            updated.put("response", response);
-            rules.put(shipped.getKey(), updated);
-            changed = true;
-        }
-        return changed;
+        return ConfigTextDefaults.LANGUAGES.stream()
+                .map(language -> ConfigTextDefaults.historical(key, language))
+                .filter(Objects::nonNull).distinct().toList();
+    }
+
+    public static String builtInResponseKey(String name) {
+        return "chat.defaults.autoreply." + name.replace('-', '.');
+    }
+
+    private static String historicalKey(String name, String suffix) {
+        return "config_autoreply_" + name.replace('-', '_') + "_" + suffix;
     }
 }

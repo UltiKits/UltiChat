@@ -6,9 +6,14 @@ import com.ultikits.plugins.chat.utils.ChatTestHelper;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.config.EntryPresence;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
-import org.bukkit.command.CommandSender;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.ArgumentCaptor;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +68,11 @@ import static org.mockito.Mockito.verify;
  */
 @DisplayName("Auto-reply rule mutations are persisted (UltiKits/UltiChat#17)")
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
+@UltiToolsTest(UltiChat.class)
 class AutoReplyPersistenceTest {
+    @Autowired private Messages messages;
+    private ServerMock server;
+
 
     @TempDir
     Path moduleFolder;
@@ -73,9 +82,13 @@ class AutoReplyPersistenceTest {
     private AutoReplyService service;
 
     @BeforeEach
-    void setUp() throws Exception {
-        ChatTestHelper.setUp();
+    void setUp(ServerMock server) throws Exception {
+        this.server = server;
         plugin = mock(UltiChat.class, CALLS_REAL_METHODS);
+        var loaded = com.ultikits.ultitools.UltiTools.getInstance().getPluginManager().getPluginList().stream()
+                .filter(UltiChat.class::isInstance).findFirst().orElseThrow();
+        doReturn(loaded.moduleTexts()).when(plugin).moduleTexts();
+        doReturn(loaded.getPluginName()).when(plugin).getPluginName();
         setResourceFolderPath(plugin, moduleFolder.toString());
 
         live = new AutoReplyConfig();
@@ -85,10 +98,6 @@ class AutoReplyPersistenceTest {
         ChatTestHelper.setField(service, "config", live);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        ChatTestHelper.tearDown();
-    }
 
     // ============================
     // The rule reaches disk
@@ -275,7 +284,6 @@ class AutoReplyPersistenceTest {
     void aHandEditedRuleIsReplacedByTheCommandThatNamesIt() throws Exception {
         PluginLogger logger = mock(PluginLogger.class);
         doReturn(logger).when(plugin).getLogger();
-        org.mockito.Mockito.doAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en")).when(plugin).i18n(anyString());
         List<String> frameworkWarnings = captureFrameworkWarnings();
         try {
             editAKeyBehindTheFrameworksBack();
@@ -299,7 +307,6 @@ class AutoReplyPersistenceTest {
     void aHandAddedRuleStaysQuietly() throws Exception {
         PluginLogger logger = mock(PluginLogger.class);
         doReturn(logger).when(plugin).getLogger();
-        org.mockito.Mockito.doAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en")).when(plugin).i18n(anyString());
         List<String> frameworkWarnings = captureFrameworkWarnings();
         try {
             addARuleBehindTheFrameworksBack();
@@ -389,11 +396,11 @@ class AutoReplyPersistenceTest {
     void addOfARuleTheFileAlreadyHoldsIsRefused() throws Exception {
         addARuleBehindTheFrameworksBack();
         byte[] before = Files.readAllBytes(configFile().toPath());
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "custom", new String[] {"From", "the", "command"});
 
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_exists").replace("{0}", "custom")));
+        reply(sender, "chat.autoreply.exists", Arg.string("rule", "custom"));
         assertThat(Files.readAllBytes(configFile().toPath())).as("the hand-added rule is not replaced").isEqualTo(before);
         assertThat(live.getRules()).as("nothing was added in memory").doesNotContainKey("custom");
     }
@@ -407,11 +414,11 @@ class AutoReplyPersistenceTest {
         assertThat(text).as("control: the rule's block is in the file").contains(rulesInfo);
         byte[] deleted = text.replace(rulesInfo, "").getBytes(StandardCharsets.UTF_8);
         Files.write(configFile().toPath(), deleted);
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplySetKeyword(sender, "rules-info", new String[] {"rrr"});
 
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_not_in_file").replace("{0}", "rules-info")));
+        reply(sender, "chat.autoreply.not.in.file", Arg.string("rule", "rules-info"));
         assertThat(Files.readAllBytes(configFile().toPath())).as("the deletion stays").isEqualTo(deleted);
         assertThat(live.getRules().get("rules-info").get("keyword")).as("memory unchanged").isEqualTo("rules");
     }
@@ -424,12 +431,12 @@ class AutoReplyPersistenceTest {
         String edited = text.replace("      response: 'Server address: play.example.com'\n", "      response: Hand-written address\n")
                 .replace("  rules:\n", "  rules:\n    # kept by hand\n");
         Files.write(configFile().toPath(), edited.getBytes(StandardCharsets.UTF_8));
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplySetKeyword(sender, "server-ip", new String[] {"ip", "please"});
 
-        assertThat(lastReply(sender)).isEqualTo(colour(com.ultikits.plugins.chat.UltiChat.fillOnce(
-                text("autoreply_keyword_set"), "{0}", "server-ip", "{1}", "ip please")));
+        reply(sender, "chat.autoreply.keyword.set", Arg.string("rule", "server-ip"),
+                Arg.component("keyword", com.ultikits.plugins.chat.text.LegacyConfigText.text("ip please")));
         String after = new String(Files.readAllBytes(configFile().toPath()), StandardCharsets.UTF_8);
         assertOnlyLinesDiffer(edited, after, "      keyword: server IP");
         assertThat(readFromDisk().get("server-ip").get("keyword")).isEqualTo("ip please");
@@ -447,11 +454,11 @@ class AutoReplyPersistenceTest {
                 .replace("      response: Please check /rules for server rules.\n", "      response: Read /rules first.\n")
                 .replace("    rules-info:\n", "    # kept by hand\n    rules-info:\n");
         Files.write(configFile().toPath(), edited.getBytes(StandardCharsets.UTF_8));
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyRemove(sender, "server-ip");
 
-        assertThat(lastReply(sender)).isEqualTo(colour(text("autoreply_removed").replace("{0}", "server-ip")));
+        reply(sender, "chat.autoreply.removed", Arg.string("rule", "server-ip"));
         assertThat(new String(Files.readAllBytes(configFile().toPath()), StandardCharsets.UTF_8))
                 .isEqualTo(edited.replace(serverIp, ""));
     }
@@ -464,7 +471,7 @@ class AutoReplyPersistenceTest {
                 .getBytes(StandardCharsets.UTF_8));
         PluginLogger logger = mock(PluginLogger.class);
         doReturn(logger).when(plugin).getLogger();
-        CommandSender sender = mock(CommandSender.class);
+        PlayerMock sender = sender();
 
         commands().onAutoReplyAdd(sender, "greeting", new String[] {"hello"});
 
@@ -488,8 +495,9 @@ class AutoReplyPersistenceTest {
         Files.write(configFile().toPath(), dotted.getBytes(StandardCharsets.UTF_8));
         live.init(plugin);
         assertThat(live.getRules()).as("control: the framework reads the key whole").containsKey("play.example");
-        CommandSender keyword = mock(CommandSender.class);
-        CommandSender add = mock(CommandSender.class);
+        PlayerMock keyword = sender();
+        PlayerMock add = sender();
+        drain(keyword);
 
         commands().onAutoReplySetKeyword(keyword, "play.example", new String[] {"newkw"});
         String afterKeyword = new String(Files.readAllBytes(configFile().toPath()), StandardCharsets.UTF_8);
@@ -498,28 +506,37 @@ class AutoReplyPersistenceTest {
         assertOnlyLinesDiffer(dotted, afterKeyword, "      keyword: pe");
         assertThat(readFromDisk().get("play.example").get("keyword")).isEqualTo("newkw");
         assertThat(readFromDisk()).as("add of the first segment is not mistaken for the dotted rule").containsKey("play");
-        assertThat(lastReply(keyword)).isEqualTo(colour(com.ultikits.plugins.chat.UltiChat.fillOnce(
-                text("autoreply_keyword_set"), "{0}", "play.example", "{1}", "newkw")));
-        assertThat(lastReply(add)).isEqualTo(colour(text("autoreply_added").replace("{0}", "play")));
+        reply(keyword, "chat.autoreply.keyword.set", Arg.string("rule", "play.example"),
+                Arg.component("keyword", com.ultikits.plugins.chat.text.LegacyConfigText.text("newkw")));
+        reply(add, "chat.autoreply.added", Arg.string("rule", "play"));
     }
 
-    private com.ultikits.plugins.chat.commands.ChatAdminCommands commands() {
-        org.mockito.Mockito.doAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en")).when(plugin).i18n(anyString());
-        return new com.ultikits.plugins.chat.commands.ChatAdminCommands(plugin, service);
+    private com.ultikits.plugins.chat.commands.ChatAdminCommands commands() throws Exception {
+        var commands = new com.ultikits.plugins.chat.commands.ChatAdminCommands(plugin, service);
+        ChatTestHelper.setField(commands, "messages", messages);
+        return commands;
     }
 
-    private static String text(String key) {
-        return com.ultikits.plugins.chat.i18n.CatalogueText.text("en", key);
+    private PlayerMock sender() {
+        var player = server.addPlayer();
+        player.setLocale(java.util.Locale.ENGLISH);
+        drain(player);
+        return player;
     }
 
-    private static String colour(String text) {
-        return org.bukkit.ChatColor.translateAlternateColorCodes('&', text);
+    private static void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
+            continue;
+        }
     }
 
-    private static String lastReply(CommandSender sender) {
-        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
-        verify(sender, org.mockito.Mockito.atLeastOnce()).sendMessage(sent.capture());
-        return sent.getValue();
+    private void reply(PlayerMock player, String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), args);
+    }
+
+    private static String lastReply(PlayerMock player) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(player.nextComponentMessage());
     }
 
     /** {@code after} has the same lines as {@code before}, except that exactly the line {@code changed} differs. */
@@ -683,14 +700,12 @@ class AutoReplyPersistenceTest {
                 // nothing is held
             }
         };
-        java.util.logging.Logger.getLogger(com.ultikits.ultitools.abstracts.AbstractConfigEntity.class.getName())
-                .addHandler(frameworkHandler);
+        com.ultikits.ultitools.UltiTools.getInstance().getLogger().addHandler(frameworkHandler);
         return messages;
     }
 
     private void releaseFrameworkWarnings() {
-        java.util.logging.Logger.getLogger(com.ultikits.ultitools.abstracts.AbstractConfigEntity.class.getName())
-                .removeHandler(frameworkHandler);
+        com.ultikits.ultitools.UltiTools.getInstance().getLogger().removeHandler(frameworkHandler);
     }
 
     /**

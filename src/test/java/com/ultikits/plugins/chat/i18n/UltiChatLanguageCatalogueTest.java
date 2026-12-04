@@ -4,10 +4,12 @@ import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.i18n.I18nSourceScanner.KeySite;
 import com.ultikits.plugins.chat.i18n.I18nSourceScanner.SiteKind;
 import com.ultikits.plugins.chat.i18n.I18nSourceScanner.SourceFile;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.google.gson.JsonParser;
 import com.ultikits.ultitools.annotations.command.CmdParam;
 import com.ultikits.ultitools.annotations.command.CmdSuggest;
-import com.ultikits.ultitools.entities.Language;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -17,9 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
 import java.io.StringReader;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,15 +42,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Language guard 1: every key this module hands to the catalogue exists in every catalogue the
  * framework would load, and every catalogue entry is reachable from the source.
  * <p>
- * A missing key renders as the key itself and logs nothing ({@code Language#getLocalizedText}), so
- * without this test the defect is silent. A catalogue entry no code can produce is the other half
+ * A missing key can be hidden by locale fallback. A catalogue entry no code can produce is the other half
  * of the same class: text that was written to be shown and never is (UltiKits/UltiBackup#15).
  * <p>
- * Fidelity: catalogues are parsed by the framework's own {@link Language} ({@code fromYaml}
- * flattens nested YAML with {@code getKeys(true)} and keeps only string leaves; JSON goes through
- * its Gson constructor), located where {@code UltiToolsPlugin#loadLanguageFromJar} looks (the
- * module's own code source, {@code lang/<code><ext>}), in the framework's own extension order
- * (read from {@code UltiToolsPlugin.LANGUAGE_EXTENSIONS}). Nothing about the loader is copied.
+ * The guard examines the packaged message YAML. Runtime rendering and overrides are tested
+ * separately with the framework's message engine.
  * <p>
  * Module catalogue tests are maintained separately; shared properties do not imply byte-identical copies.
  */
@@ -60,7 +56,7 @@ class UltiChatLanguageCatalogueTest {
     /** The module's main class; its code source is where the framework reads the catalogues. */
     private static final Class<?> MAIN_CLASS = UltiChat.class;
 
-    /** Language codes every module must ship. Any other code found in {@code lang/} is checked too. */
+    /** Language codes the module must ship. Any other code found in {@code messages/} is checked too. */
     private static final List<String> REQUIRED_CODES = Arrays.asList("en", "zh");
 
     /**
@@ -69,31 +65,38 @@ class UltiChatLanguageCatalogueTest {
      * A wrapper method named {@code i18n} that forwards its own key parameter unchanged needs no
      * entry: its callers are themselves {@code i18n(} calls and are checked one by one.
      */
-    static final List<DynamicSite> DYNAMIC_KEY_SITES = Collections.unmodifiableList(Arrays.<DynamicSite>asList(
-            // UltiBackup's single entry, for shape:
-            // new DynamicSite("src/main/java/com/ultikits/plugins/backup/entity/BackupMetadata.java",
-            //         "getReasonKey()",
-            //         "BackupMetadata#getReasonKey maps the five stored reason codes to their keys and "
-            //                 + "everything else to backup.reason.unknown",
-            //         "backup.reason.manual", "backup.reason.auto", "backup.reason.death",
-            //         "backup.reason.quit", "backup.reason.admin", "backup.reason.unknown")
-            new DynamicSite("src/main/java/com/ultikits/plugins/chat/UltiChat.java",
-                    "::getLocalizedText",
-                    "UltiChat#writeConfigTextInServerLanguage passes the jar catalogue's getLocalizedText "
-                            + "(ConfigTextDefaults#jarLanguage) to the materializeText method of AnnouncementConfig, "
-                            + "ChatConfig, ChannelConfig and AutoReplyConfig, which ask it for exactly these keys: the "
-                            + "announcement texts, the join/quit texts, the shipped channels' display names and the two "
-                            + "example auto-reply rules (maintainer decision 2026-09-25: config text written in the "
-                            + "server's language, from the module jar's own catalogue)",
-                    "config_announcement_chat_prefix", "config_announcement_chat_messages",
-                    "config_announcement_bossbar_messages", "config_announcement_title_messages",
-                    "config_join_message_format", "config_quit_message_format", "config_welcome_lines",
-                    "config_join_title_main", "config_first_join_message",
-                    "config_channel_global_display_name", "config_channel_local_display_name",
-                    "config_channel_staff_display_name",
-                    "config_autoreply_server_ip_keyword", "config_autoreply_server_ip_response",
-                    "config_autoreply_rules_info_keyword", "config_autoreply_rules_info_response")
-    ));
+    static final List<DynamicSite> DYNAMIC_KEY_SITES = List.of(
+            dynamic("UltiChat.java", "key", "Reload warning details", "chat.config.reload.warning.fallback",
+                    "chat.config.reload.warning.disabled"),
+            dynamic("UltiChat.java", "line", "Default channel warning", "chat.log.default.channel.undefined",
+                    "chat.log.default.channel.none.defined"),
+            dynamic("UltiChat.java", "line", "Channel formatting warning", "chat.log.channel.format.missing.sender",
+                    "chat.log.channel.format.missing.message", "chat.log.channel.format.missing.both"),
+            dynamic("commands/ChatAdminCommands.java", "key", "File presence precondition",
+                    "chat.autoreply.exists", "chat.autoreply.not.in.file"),
+            dynamic("config/RemovedConfigKeys.java", "key.getValue()", "Reason attached to removed config key",
+                    "chat.removed.key.reason.mute.duration"),
+            dynamic("listener/AutoReplyListener.java", "AutoReplyConfig.builtInResponseKey(match.getKey())",
+                    "The two built-in auto-replies", "chat.defaults.autoreply.rules.info", "chat.defaults.autoreply.server.ip"),
+            dynamic("listener/JoinQuitListener.java", "key", "The shared join, quit and first-join messages",
+                    "chat.defaults.join", "chat.defaults.quit", "chat.defaults.first.join"),
+            dynamic("service/AnnouncementService.java", "key", "Built-in announcement text and prefix",
+                    "chat.defaults.announce.help", "chat.defaults.announce.rules", "chat.defaults.announce.prefix",
+                    "chat.defaults.announce.bossbar", "chat.defaults.announce.title", "chat.defaults.announce.subtitle"),
+            dynamic("service/ChannelService.java", "key", "Built-in channel labels",
+                    "chat.defaults.channel.global", "chat.defaults.channel.local", "chat.defaults.channel.staff"),
+            refusalSite(), refusalSite()
+    );
+
+    private static DynamicSite dynamic(String file, String expression, String reason, String... keys) {
+        return new DynamicSite("src/main/java/com/ultikits/plugins/chat/" + file, expression, reason, keys);
+    }
+
+    private static DynamicSite refusalSite() {
+        return dynamic("listener/ChatListener.java", "spamReason.key()", "AntiSpamService refusal",
+                "chat.spam.cooldown", "chat.spam.duplicate", "chat.spam.caps", "chat.spam.auto.muted",
+                "chat.spam.auto.mute.remaining");
+    }
 
     private static List<SourceFile> sources;
     private static I18nSourceScanner.SuggestScan suggestScan;
@@ -482,7 +485,7 @@ class UltiChatLanguageCatalogueTest {
 
     // ================================================================== catalogue loading
 
-    /** One parsed catalogue: the dictionary the framework's {@link Language} holds for it. */
+    /** One parsed catalogue. */
     static final class Catalogue {
         final String code;
         final String fileName;
@@ -510,24 +513,17 @@ class UltiChatLanguageCatalogueTest {
         }
     }
 
-    /** {@code lang/} inside the module's code source -- where {@code loadLanguageFromJar} looks. */
+    /** {@code messages/} inside the module's code source. */
     static File catalogueDirectory() throws Exception {
         File location = new File(MAIN_CLASS.getProtectionDomain().getCodeSource().getLocation().toURI());
         assertThat(location).as("module code source (Maven's target/classes)").isDirectory();
-        return new File(location, "lang");
+        return new File(location, "messages");
     }
 
-    /** The framework's own extension order, read from the framework rather than restated. */
-    static String[] languageExtensions() throws Exception {
-        Field f = UltiToolsPlugin.class.getDeclaredField("LANGUAGE_EXTENSIONS");
-        f.setAccessible(true);
-        return ((String[]) f.get(null)).clone();
+    static String[] languageExtensions() {
+        return new String[]{".yml"};
     }
 
-    /**
-     * Resolves each language code the way {@code UltiToolsPlugin#resolveJarLanguage} does: the first
-     * extension, in the framework's order, that exists.
-     */
     static synchronized List<Catalogue> loadModuleCatalogues() throws Exception {
         if (loaded == null) {
             File langDir = catalogueDirectory();
@@ -541,7 +537,7 @@ class UltiChatLanguageCatalogueTest {
                 if (files != null) {
                     File f = files.get(0);
                     String ext = f.getName().substring(code.length());
-                    result.add(new Catalogue(code, "lang/" + f.getName(), parse(f.toPath(), ext)));
+                    result.add(new Catalogue(code, "messages/" + f.getName(), parse(f.toPath(), ext)));
                 }
             }
             loaded = Collections.unmodifiableList(result);
@@ -551,7 +547,6 @@ class UltiChatLanguageCatalogueTest {
 
     private static List<Catalogue> loaded;
 
-    /** Parses exactly as {@code UltiToolsPlugin#parseLanguageResource} does. */
     static Map<String, String> parse(Path file, String extension) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             return parse(reader, extension);
@@ -559,29 +554,26 @@ class UltiChatLanguageCatalogueTest {
     }
 
     static Map<String, String> parse(BufferedReader reader, String extension) throws IOException {
-        Language language;
+        Map<String, String> entries = new LinkedHashMap<>();
         if (".json".equals(extension)) {
-            StringBuilder joined = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                joined.append(line);
-            }
-            language = new Language(joined.toString());
+            JsonParser.parseReader(reader).getAsJsonObject().entrySet().forEach(entry -> {
+                if (entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isString()) {
+                    entries.put(entry.getKey(), entry.getValue().getAsString());
+                }
+            });
         } else {
-            language = Language.fromYaml((Reader) reader);
+            LoaderOptions options = new LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            flatten(new Yaml(new SafeConstructor(options)).load(reader), "", entries);
         }
-        return dictionaryOf(language);
+        return Collections.unmodifiableMap(entries);
     }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, String> dictionaryOf(Language language) {
-        try {
-            Field f = Language.class.getDeclaredField("dictionary");
-            f.setAccessible(true);
-            return Collections.unmodifiableMap(new LinkedHashMap<>((Map<String, String>) f.get(language)));
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("the framework's Language no longer has a 'dictionary' field; "
-                    + "update this guard to read its entries another way", e);
+    private static void flatten(Object node, String prefix, Map<String, String> entries) {
+        if (node instanceof Map<?, ?> values) {
+            values.forEach((key, child) -> flatten(child, prefix.isEmpty() ? key.toString() : prefix + "." + key, entries));
+        } else if (node instanceof String text && entries.putIfAbsent(prefix, text) != null) {
+            throw new IllegalArgumentException("Duplicate message key: " + prefix);
         }
     }
 

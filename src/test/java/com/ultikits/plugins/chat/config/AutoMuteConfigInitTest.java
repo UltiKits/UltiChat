@@ -3,7 +3,7 @@ package com.ultikits.plugins.chat.config;
 import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.utils.ChatTestHelper;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.entities.Language;
+import com.ultikits.plugins.chat.service.AntiSpamService;
 import com.ultikits.ultitools.interfaces.impl.logger.PluginLogger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,7 +64,7 @@ class AutoMuteConfigInitTest {
     }
 
     @Test
-    void existingNewSettingsAndEveryOperatorByteStayUnchanged() throws Exception {
+    void existingNewSettingsAndEveryOperatorValueStayUnchanged() throws Exception {
         String text = shipped().replace("enabled: false", "enabled: true")
                 .replace("threshold: 3", "threshold: 5")
                 .replace("window: 60", "window: 120")
@@ -76,7 +76,13 @@ class AutoMuteConfigInitTest {
         assertThat(ChatTestHelper.getField(config, "autoMuteThreshold")).isEqualTo(5);
         assertThat(ChatTestHelper.getField(config, "autoMuteWindow")).isEqualTo(120);
         assertThat(ChatTestHelper.getField(config, "autoMuteDuration")).isEqualTo(55);
-        assertThat(Files.readAllBytes(file)).isEqualTo(text.getBytes(StandardCharsets.UTF_8));
+        var before = new org.bukkit.configuration.file.YamlConfiguration();
+        before.loadFromString(text);
+        var after = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file.toFile());
+        assertThat(after.getValues(true).entrySet().stream()
+                .filter(entry -> !(entry.getValue() instanceof org.bukkit.configuration.ConfigurationSection)).toList())
+                .containsExactlyInAnyOrderElementsOf(before.getValues(true).entrySet().stream()
+                        .filter(entry -> !(entry.getValue() instanceof org.bukkit.configuration.ConfigurationSection)).toList());
     }
 
     @Test
@@ -112,12 +118,10 @@ class AutoMuteConfigInitTest {
             Path file = write(shipped().replace("enabled: false", "enabled: true").replace("cooldown: 2", "cooldown: 0"));
             ChatConfig config = new ChatConfig();
             UltiToolsPlugin plugin = module(file);
-            when(plugin.i18n(anyString())).thenAnswer(com.ultikits.plugins.chat.i18n.CatalogueText.answer("en"));
             config.init(plugin);
             com.ultikits.plugins.chat.service.AntiSpamService service =
                     new com.ultikits.plugins.chat.service.AntiSpamService();
             ChatTestHelper.setField(service, "config", config);
-            ChatTestHelper.setField(service, "plugin", plugin);
             ChatTestHelper.setField(service, "clock", (java.util.function.LongSupplier) () -> 1_000_000L);
             service.refreshAutoMuteSettings();
             org.bukkit.entity.Player player = mock(org.bukkit.entity.Player.class);
@@ -128,23 +132,10 @@ class AutoMuteConfigInitTest {
             try { config.init(plugin); }
             catch (RuntimeException refusedRange) { assertThat(config.isLastInitIncomplete()).isTrue(); }
             service.refreshAutoMuteSettings();
-            assertThat(service.checkSpam(player, "THIRD CAPS")).isEqualTo("&cYou have been muted for 30 seconds.");
+            assertThat(service.checkSpam(player, "THIRD CAPS"))
+                    .isEqualTo(new AntiSpamService.Refusal("chat.spam.auto.muted", 30L));
             assertThat(Files.readAllBytes(file)).isEqualTo(invalid.getBytes(StandardCharsets.UTF_8));
         }
     }
 
-    @Test
-    void customLanguageKeepsItsTextAndGetsNewNoticesFromJarFallbackWithoutWrites() throws Exception {
-        String custom = "{\"spam_cooldown\":\"My customized refusal\"}";
-        Path file = directory.resolve("en.json");
-        Files.write(file, custom.getBytes(StandardCharsets.UTF_8));
-        Language jar = new Language(new String(Files.readAllBytes(
-                Paths.get("src/main/resources/lang/en.json")), StandardCharsets.UTF_8));
-        Language language = new Language(custom).withFallback(jar);
-        assertThat(language.getLocalizedText("spam_cooldown")).isEqualTo("My customized refusal");
-        assertThat(language.getLocalizedText("spam_auto_muted")).isEqualTo("&cYou have been muted for {0} seconds.");
-        assertThat(language.getLocalizedText("spam_auto_mute_remaining"))
-                .isEqualTo("&cYou are muted for another {0} seconds.");
-        assertThat(Files.readAllBytes(file)).isEqualTo(custom.getBytes(StandardCharsets.UTF_8));
-    }
 }

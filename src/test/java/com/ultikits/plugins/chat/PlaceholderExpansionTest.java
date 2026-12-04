@@ -64,7 +64,6 @@ class PlaceholderExpansionTest {
         when(plugin.getVersion()).thenReturn("2.0.0");
         when(plugin.getAuthors()).thenReturn(Arrays.asList("wisdomme", "Contributor"));
         when(plugin.getLogger()).thenReturn(mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class));
-        when(plugin.i18n(anyString())).thenAnswer(inv -> inv.getArgument(0));
         return plugin;
     }
 
@@ -80,6 +79,7 @@ class PlaceholderExpansionTest {
         when(player.getUniqueId()).thenReturn(id);
         when(player.isOnline()).thenReturn(true);
         when(player.getPlayer()).thenReturn(player);
+        config.getChannels().get("local").put("display-name", "&aLocal custom");
         PlaceholderExpansion expansion = expansion(plugin(), config, service);
         PlaceholderAPIPlugin papi = mock(PlaceholderAPIPlugin.class);
         LocalExpansionManager manager = mock(LocalExpansionManager.class);
@@ -91,7 +91,7 @@ class PlaceholderExpansionTest {
             service.setPlayerChannel(id, "local");
             assertThat(PlaceholderAPI.setPlaceholders(player, "%ultichat_channel%")) .isEqualTo("local");
             assertThat(PlaceholderAPI.setPlaceholders(player, "%ultichat_channel_display%"))
-                    .isEqualTo("§a[Local]");
+                    .isEqualTo("§aLocal custom");
             config.getChannels().get("local").put("display-name", "&bNearby");
             assertThat(expansion.onRequest(player, "channel_display")).isEqualTo("§bNearby");
             service.setPlayerChannel(id, "undefined");
@@ -157,7 +157,7 @@ class PlaceholderExpansionTest {
     }
 
     @Test
-    void refusedRegistrationReturnsNoCleanupAndWarns() throws Exception {
+    void refusedRegistrationReturnsNoCleanup() throws Exception {
         UltiToolsPlugin plugin = plugin();
         PlaceholderAPIPlugin papi = mock(PlaceholderAPIPlugin.class);
         LocalExpansionManager manager = mock(LocalExpansionManager.class);
@@ -165,7 +165,6 @@ class PlaceholderExpansionTest {
         try (MockedStatic<PlaceholderAPIPlugin> api = mockStatic(PlaceholderAPIPlugin.class)) {
             api.when(PlaceholderAPIPlugin::getInstance).thenReturn(papi);
             assertThat(register(plugin, new ChannelConfig(), mock(ChannelService.class))).isNull();
-            verify(plugin.getLogger()).warn("log_placeholder_registration_failed");
             verify(manager, never()).unregister(any(PlaceholderExpansion.class));
         }
     }
@@ -174,7 +173,6 @@ class PlaceholderExpansionTest {
     void moduleHooksRegisterOnceKeepOnConfigReloadAndReleaseOnUnload() throws Exception {
         UltiChat module = mock(UltiChat.class);
         when(module.getLogger()).thenReturn(mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class));
-        when(module.i18n(anyString())).thenAnswer(inv -> inv.getArgument(0));
         when(module.registerSelf()).thenCallRealMethod();
         Method unload = UltiChat.class.getDeclaredMethod("onUnregister");
         unload.setAccessible(true);
@@ -216,7 +214,6 @@ class PlaceholderExpansionTest {
     void absentOrDisabledPapiNeverTouchesItsRegistry() throws Exception {
         UltiChat module = mock(UltiChat.class);
         when(module.getLogger()).thenReturn(mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class));
-        when(module.i18n(anyString())).thenAnswer(inv -> inv.getArgument(0));
         when(module.registerSelf()).thenCallRealMethod();
         when(module.getContext()).thenReturn(mock(SimpleContainer.class));
         PluginManager plugins = mock(PluginManager.class);

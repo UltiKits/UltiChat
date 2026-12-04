@@ -1,72 +1,51 @@
 package com.ultikits.plugins.chat.service;
 
+import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.utils.ChatTestHelper;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
+@UltiToolsTest(value = UltiChat.class, config = @ConfigOverride(module = UltiChat.class,
+        file = "config/channels.yml", key = "channels.channels", value = """
+        {global: {display-name: '&f[Global]', format: '{display}&f: {message}', permission: '', range: -1, cross-world: true},
+         local: {display-name: '&a[Local]', format: '{display}&7: {message}', permission: '', range: 100, cross-world: false},
+         staff: {display-name: '&c[Staff]', format: '&c[Staff] &f{player}&7: {message}', permission: 'ultichat.channel.staff', range: -1, cross-world: true}}
+        """))
 @DisplayName("ChannelService Tests")
 class ChannelServiceTest {
 
-    private ChannelConfig config;
-    private ChannelService service;
+    @Autowired private ChannelConfig config;
+    @Autowired private ChannelService service;
+    private String originalDefault;
+    private Map<String, Map<String, Object>> originalChannels;
 
     @BeforeEach
-    void setUp() throws Exception {
-        ChatTestHelper.setUp();
-
-        config = mock(ChannelConfig.class);
-        lenient().when(config.getDefaultChannel()).thenReturn("global");
-        lenient().when(config.getChannels()).thenReturn(createDefaultChannels());
-
-        service = new ChannelService();
-        ChatTestHelper.setField(service, "config", config);
+    void rememberConfiguration() {
+        originalDefault = config.getDefaultChannel();
+        originalChannels = config.getChannels();
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        ChatTestHelper.tearDown();
+    void restoreConfiguration() {
+        config.setDefaultChannel(originalDefault);
+        config.setChannels(originalChannels);
     }
 
-    private Map<String, Map<String, Object>> createDefaultChannels() {
-        Map<String, Map<String, Object>> channels = new HashMap<>();
-
-        Map<String, Object> global = new HashMap<>();
-        global.put("display-name", "&f[Global]");
-        global.put("format", "{display}&f: {message}");
-        global.put("permission", "");
-        global.put("range", -1);
-        global.put("cross-world", true);
-        channels.put("global", global);
-
-        Map<String, Object> local = new HashMap<>();
-        local.put("display-name", "&a[Local]");
-        local.put("format", "{display}&7: {message}");
-        local.put("permission", "");
-        local.put("range", 100);
-        local.put("cross-world", false);
-        channels.put("local", local);
-
-        Map<String, Object> staff = new HashMap<>();
-        staff.put("display-name", "&c[Staff]");
-        staff.put("format", "&c[Staff] &f{player}&7: {message}");
-        staff.put("permission", "ultichat.channel.staff");
-        staff.put("range", -1);
-        staff.put("cross-world", true);
-        channels.put("staff", staff);
-
-        return channels;
+    private Map<String, Map<String, Object>> copyChannels() {
+        var copy = new LinkedHashMap<String, Map<String, Object>>();
+        originalChannels.forEach((name, settings) -> copy.put(name, new LinkedHashMap<>(settings)));
+        return copy;
     }
 
     // ==================== getPlayerChannel Tests ====================
@@ -109,7 +88,7 @@ class ChannelServiceTest {
         @Test
         @DisplayName("a new player lands in global when the default names nothing and global is defined")
         void fallsBackToGlobal() {
-            when(config.getDefaultChannel()).thenReturn("lobby");
+            config.setDefaultChannel("lobby");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("global");
         }
@@ -120,8 +99,8 @@ class ChannelServiceTest {
             Map<String, Map<String, Object>> defined = new LinkedHashMap<>();
             defined.put("staff", new HashMap<String, Object>());
             defined.put("local", new HashMap<String, Object>());
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("global");
+            config.setChannels(defined);
+            config.setDefaultChannel("global");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("staff");
         }
@@ -139,8 +118,8 @@ class ChannelServiceTest {
             defined.put("staff", gated("ultichat.channel.staff"));
             defined.put("survival", gated(""));
             defined.put("local", new HashMap<String, Object>());
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("global");
+            config.setChannels(defined);
+            config.setDefaultChannel("global");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("survival");
         }
@@ -151,8 +130,8 @@ class ChannelServiceTest {
             Map<String, Map<String, Object>> defined = new LinkedHashMap<>();
             defined.put("global", gated("ultichat.channel.global"));
             defined.put("local", new HashMap<String, Object>());
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("lobby");
+            config.setChannels(defined);
+            config.setDefaultChannel("lobby");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("local");
         }
@@ -163,8 +142,8 @@ class ChannelServiceTest {
             Map<String, Map<String, Object>> defined = new LinkedHashMap<>();
             defined.put("staff", gated("ultichat.channel.staff"));
             defined.put("vip", gated("ultichat.channel.vip"));
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("global");
+            config.setChannels(defined);
+            config.setDefaultChannel("global");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("global");
         }
@@ -174,8 +153,8 @@ class ChannelServiceTest {
         void explicitGatedDefaultIsUsedAsWritten() {
             Map<String, Map<String, Object>> defined = new LinkedHashMap<>();
             defined.put("staff", gated("ultichat.channel.staff"));
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("staff");
+            config.setChannels(defined);
+            config.setDefaultChannel("staff");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("staff");
         }
@@ -183,7 +162,7 @@ class ChannelServiceTest {
         @Test
         @DisplayName("a default that names a defined channel is used as written, global defined or not")
         void definedDefaultIsUsed() {
-            when(config.getDefaultChannel()).thenReturn("local");
+            config.setDefaultChannel("local");
 
             assertThat(service.getPlayerChannel(UUID.randomUUID())).isEqualTo("local");
         }
@@ -191,8 +170,8 @@ class ChannelServiceTest {
         @Test
         @DisplayName("with no channel defined the configured name stays, and chat reaches everyone, unfiltered by range or world")
         void noChannelDefinedKeepsTheConfiguredNameAndChatStillReachesEveryone() {
-            when(config.getChannels()).thenReturn(new LinkedHashMap<String, Map<String, Object>>());
-            when(config.getDefaultChannel()).thenReturn("global");
+            config.setChannels(new LinkedHashMap<String, Map<String, Object>>());
+            config.setDefaultChannel("global");
             World far = ChatTestHelper.createMockWorld("far");
             Player sender = ChatTestHelper.createMockPlayer("Sender", UUID.randomUUID());
             Player elsewhere = ChatTestHelper.createMockPlayerAt("Elsewhere", UUID.randomUUID(), far, 5000, 64, 5000);
@@ -200,90 +179,6 @@ class ChannelServiceTest {
             assertThat(service.getPlayerChannel(sender.getUniqueId())).isEqualTo("global");
             assertThat(service.filterRecipients(sender, new HashSet<>(Arrays.asList(sender, elsewhere))))
                     .containsExactlyInAnyOrder(sender, elsewhere);
-        }
-    }
-
-    // ==================== players in a channel that a reload removed (UltiKits/UltiChat#45) ====================
-
-    @Nested
-    @DisplayName("A player in a channel that a reload removed (UltiKits/UltiChat#45)")
-    class RemovedChannelTests {
-
-        private com.ultikits.ultitools.abstracts.UltiToolsPlugin plugin;
-        private final List<String> sent = new ArrayList<>();
-
-        @BeforeEach
-        void wire() throws Exception {
-            plugin = mock(com.ultikits.ultitools.abstracts.UltiToolsPlugin.class);
-            lenient().when(plugin.i18n("channel_removed_moved")).thenReturn("Channel '{0}' is gone; you are now in {1}");
-            ChatTestHelper.setField(service, "plugin", plugin);
-        }
-
-        private Player online(String name) {
-            UUID id = UUID.randomUUID();
-            Player player = ChatTestHelper.createMockPlayer(name, id);
-            lenient().doReturn(player).when(ChatTestHelper.getMockServer()).getPlayer(id);
-            lenient().doAnswer(inv -> sent.add(inv.getArgument(0))).when(player).sendMessage(anyString());
-            return player;
-        }
-
-        private Map<String, Object> gated(String permission) {
-            Map<String, Object> def = new HashMap<>();
-            def.put("permission", permission);
-            return def;
-        }
-
-        @Test
-        @DisplayName("a player switched into a removed channel is moved to the fallback #44 computes and told once")
-        void movedToTheFallbackAndTold() {
-            Player p = online("Alice");
-            service.setPlayerChannel(p.getUniqueId(), "gone");
-
-            service.moveFromRemovedChannels();
-
-            assertThat(service.getPlayerChannel(p.getUniqueId())).isEqualTo("global");
-            assertThat(sent).containsExactly("Channel 'gone' is gone; you are now in " + "\u00a7f[Global]");
-        }
-
-        @Test
-        @DisplayName("a player in a channel that is still defined is left alone and told nothing")
-        void definedChannelIsLeftAlone() {
-            Player p = online("Bob");
-            service.setPlayerChannel(p.getUniqueId(), "local");
-
-            service.moveFromRemovedChannels();
-
-            assertThat(service.getPlayerChannel(p.getUniqueId())).isEqualTo("local");
-            assertThat(sent).isEmpty();
-        }
-
-        @Test
-        @DisplayName("the fallback never is a channel that needs a permission")
-        void fallbackIsNeverGated() {
-            Map<String, Map<String, Object>> defined = new LinkedHashMap<>();
-            defined.put("staff", gated("ultichat.channel.staff"));
-            defined.put("survival", gated(""));
-            when(config.getChannels()).thenReturn(defined);
-            when(config.getDefaultChannel()).thenReturn("global");
-            Player p = online("Cara");
-            service.setPlayerChannel(p.getUniqueId(), "gone");
-
-            service.moveFromRemovedChannels();
-
-            assertThat(service.getPlayerChannel(p.getUniqueId())).isEqualTo("survival");
-        }
-
-        @Test
-        @DisplayName("a player moves silently when offline, and nobody is told twice by a second call")
-        void secondCallTellsNobody() {
-            Player p = online("Dan");
-            service.setPlayerChannel(p.getUniqueId(), "gone");
-
-            service.moveFromRemovedChannels();
-            sent.clear();
-            service.moveFromRemovedChannels();
-
-            assertThat(sent).isEmpty();
         }
     }
 
@@ -347,7 +242,7 @@ class ChannelServiceTest {
         @Test
         @DisplayName("Should return null when channels map is null")
         void shouldReturnNullWhenChannelsNull() {
-            when(config.getChannels()).thenReturn(null);
+            config.setChannels(null);
             assertThat(service.getChannelDef("global")).isNull();
         }
     }
@@ -374,9 +269,9 @@ class ChannelServiceTest {
         @Test
         @DisplayName("Should return channel name when display-name is null")
         void shouldReturnChannelNameWhenDisplayNull() {
-            Map<String, Map<String, Object>> channels = createDefaultChannels();
+            Map<String, Map<String, Object>> channels = copyChannels();
             channels.get("global").remove("display-name");
-            when(config.getChannels()).thenReturn(channels);
+            config.setChannels(channels);
 
             assertThat(service.getChannelDisplayName("global")).isEqualTo("global");
         }
@@ -388,27 +283,22 @@ class ChannelServiceTest {
     @DisplayName("getChannelFormat Tests")
     class GetChannelFormatTests {
 
-        // UltiKits/UltiChat#16: null means "no format of its own -- use today's line". The default
-        // channels here carry the three strings earlier versions shipped. The module removes them from
-        // channels.yml when it starts (UltiKits/UltiChat#18), so the service no longer recognises them
-        // itself: a format it is given is the format it returns.
-
         @Test
         @DisplayName("Should return a custom format as configured")
         void shouldReturnConfiguredFormat() {
-            Map<String, Map<String, Object>> channels = createDefaultChannels();
+            Map<String, Map<String, Object>> channels = copyChannels();
             channels.get("global").put("format", "{display} {player}: {message}");
-            when(config.getChannels()).thenReturn(channels);
+            config.setChannels(channels);
 
             assertThat(service.getChannelFormat("global")).isEqualTo("{display} {player}: {message}");
         }
 
         @Test
-        @DisplayName("Should return a formerly shipped format as written: the start removes those from the file, not the reader")
-        void shouldReturnFormerlyShippedFormatsAsWritten() {
-            assertThat(service.getChannelFormat("global")).isEqualTo("{display}&f: {message}");
-            assertThat(service.getChannelFormat("local")).isEqualTo("{display}&7: {message}");
-            assertThat(service.getChannelFormat("staff")).isEqualTo("&c[Staff] &f{player}&7: {message}");
+        @DisplayName("Should fall back to the global format for formerly shipped formats")
+        void shouldIgnoreFormerlyShippedFormats() {
+            assertThat(service.getChannelFormat("global")).isNull();
+            assertThat(service.getChannelFormat("local")).isNull();
+            assertThat(service.getChannelFormat("staff")).isNull();
         }
 
         @Test
@@ -420,9 +310,9 @@ class ChannelServiceTest {
         @Test
         @DisplayName("Should return null when the channel sets no format")
         void shouldReturnNullWhenFormatNull() {
-            Map<String, Map<String, Object>> channels = createDefaultChannels();
+            Map<String, Map<String, Object>> channels = copyChannels();
             channels.get("global").remove("format");
-            when(config.getChannels()).thenReturn(channels);
+            config.setChannels(channels);
 
             assertThat(service.getChannelFormat("global")).isNull();
         }
@@ -467,9 +357,9 @@ class ChannelServiceTest {
         @Test
         @DisplayName("Should return true when permission field is null")
         void shouldReturnTrueWhenPermissionNull() {
-            Map<String, Map<String, Object>> channels = createDefaultChannels();
+            Map<String, Map<String, Object>> channels = copyChannels();
             channels.get("global").remove("permission");
-            when(config.getChannels()).thenReturn(channels);
+            config.setChannels(channels);
 
             Player player = ChatTestHelper.createMockPlayer("Test", UUID.randomUUID());
             assertThat(service.hasChannelPermission(player, "global")).isTrue();
@@ -510,7 +400,7 @@ class ChannelServiceTest {
         @Test
         @DisplayName("Should return empty list when channels map is null")
         void shouldReturnEmptyWhenChannelsNull() {
-            when(config.getChannels()).thenReturn(null);
+            config.setChannels(null);
             Player player = ChatTestHelper.createMockPlayer("Test", UUID.randomUUID());
             assertThat(service.getAvailableChannels(player)).isEmpty();
         }

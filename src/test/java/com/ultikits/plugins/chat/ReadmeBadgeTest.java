@@ -80,12 +80,12 @@ class ReadmeBadgeTest {
     }
 
     @Test
-    @DisplayName("plugin.yml declares api-version 630 and identify-string equal to ultikits.json's identifyString")
+    @DisplayName("plugin.yml declares api-version 710 and identify-string equal to ultikits.json's identifyString")
     void declaresApiVersionAndIdentifyString() throws Exception {
         YamlConfiguration yml = shippedPluginYml();
         // Control: this is the module's own descriptor, not some other plugin.yml on the classpath.
         assertThat(yml.getString("main")).as("control: main class").isEqualTo(UltiChat.class.getName());
-        assertThat(yml.getInt("api-version", -1)).as("api-version").isEqualTo(630);
+        assertThat(yml.getInt("api-version", -1)).as("api-version").isEqualTo(710);
 
         Path json = Paths.get(System.getProperty("basedir", "."), "ultikits.json");
         String expected = JsonParser.parseString(new String(Files.readAllBytes(json), StandardCharsets.UTF_8))

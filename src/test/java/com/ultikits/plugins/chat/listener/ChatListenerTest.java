@@ -1,855 +1,232 @@
 package com.ultikits.plugins.chat.listener;
 
-import com.ultikits.plugins.chat.config.ChatConfig;
+import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.config.ChannelConfig;
-import com.ultikits.plugins.chat.service.AntiSpamService;
+import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.service.ChannelService;
-import com.ultikits.plugins.chat.service.EmojiService;
-import com.ultikits.plugins.chat.utils.ChatTestHelper;
-import org.bukkit.Bukkit;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import io.papermc.paper.chat.ChatRenderer;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.chat.SignedMessage;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.junit.jupiter.api.*;
-import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.mockbukkit.mockbukkit.MockBukkit;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
-import java.util.*;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 
-/**
- * Tests for ChatListener — anti-spam, emoji, channel filtering, chat format, and mentions.
- *
- * @author wisdomme
- * @version 1.0.0
- */
-@DisplayName("ChatListener Tests")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@UltiToolsTest(value = UltiChat.class, config = {
+        @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.cooldown", value = "0"),
+        @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "chat.format", value = "'&7{player}: &f{message}'")
+})
 class ChatListenerTest {
-
-    private ChatListener listener;
-    private ChatConfig chatConfig;
-    private ChannelConfig channelConfig;
-    private AntiSpamService antiSpamService;
-    private ChannelService channelService;
-    private EmojiService emojiService;
-    private Player player;
-    private UUID playerUuid;
-
-    @BeforeEach
-    void setUp() throws Exception {
-        ChatTestHelper.setUp();
-
-        chatConfig = new ChatConfig();
-        channelConfig = new ChannelConfig();
-        antiSpamService = mock(AntiSpamService.class);
-        channelService = mock(ChannelService.class);
-        emojiService = mock(EmojiService.class);
-
-        listener = new ChatListener(
-                chatConfig, channelConfig,
-                antiSpamService, channelService, emojiService
-        );
-
-        playerUuid = UUID.randomUUID();
-        player = ChatTestHelper.createMockPlayer("TestPlayer", playerUuid);
-
-        // Default: emojiService returns message unchanged
-        when(emojiService.replaceEmojis(anyString())).thenAnswer(inv -> inv.getArgument(0));
-    }
+    @Autowired private ChatConfig chat;
+    @Autowired private ChannelConfig channels;
+    @Autowired private ChannelService channelService;
+    @Autowired private Messages messages;
 
     @AfterEach
-    void tearDown() throws Exception {
-        ChatTestHelper.tearDown();
-    }
-
-    private AsyncPlayerChatEvent createChatEvent(String message) {
-        Set<Player> recipients = new HashSet<>();
-        recipients.add(player);
-        return new AsyncPlayerChatEvent(false, player, message, recipients);
-    }
-
-    private AsyncPlayerChatEvent createChatEventWithRecipients(String message, Set<Player> recipients) {
-        return new AsyncPlayerChatEvent(false, player, message, recipients);
-    }
-
-    /** As {@link #createChatEvent}, but for a specific player object rather than the outer {@code player}. */
-    private AsyncPlayerChatEvent createChatEventFor(Player sender, String message) {
-        Set<Player> recipients = new HashSet<>();
-        recipients.add(sender);
-        return new AsyncPlayerChatEvent(false, sender, message, recipients);
-    }
-
-    // ==================== Anti-Spam Tests ====================
-
-    @Nested
-    @DisplayName("Anti-Spam")
-    class AntiSpamTests {
-
-        @Test
-        @DisplayName("Should cancel event when spam detected")
-        void shouldCancelWhenSpamDetected() {
-            chatConfig.setAntiSpamEnabled(true);
-            when(antiSpamService.checkSpam(player, "spam message")).thenReturn("spam reason");
-
-            AsyncPlayerChatEvent event = createChatEvent("spam message");
-            listener.onChat(event);
-
-            assertThat(event.isCancelled()).isTrue();
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("spam reason");
+    void disconnectPlayers(ServerMock server) {
+        for (Player online : Set.copyOf(server.getOnlinePlayers())) {
+            ((PlayerMock) online).disconnect();
         }
+    }
 
-        @Test
-        @DisplayName("Should send reason to player when spam detected")
-        void shouldSendReasonWhenSpam() {
-            chatConfig.setAntiSpamEnabled(true);
-            when(antiSpamService.checkSpam(player, "fast")).thenReturn("Too fast!");
-
-            AsyncPlayerChatEvent event = createChatEvent("fast");
-            listener.onChat(event);
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            assertThat(captor.getValue()).contains("Too fast!");
+    @Test
+    void alreadyCancelledMessagesDoNotCountTowardDuplicateRefusal(ServerMock server) {
+        var player = player(server, "Sender");
+        var cancelled = event(player, "ordinary text", Set.of(player));
+        cancelled.setCancelled(true);
+        server.getPluginManager().callEvent(cancelled);
+        for (int count = 0; count < chat.getAntiSpamMaxDuplicate(); count++) {
+            assertThat(fire(server, player, "ordinary text", player).isCancelled()).isFalse();
         }
+        assertThat(fire(server, player, "ordinary text", player).isCancelled()).isTrue();
+        new MessageAssertions(messages).assertMessage(player, messages.key("chat.spam.duplicate"));
+    }
 
-        @Test
-        @DisplayName("The refusal's own '&' colour code is shown as colour, not as two characters (UltiKits/UltiChat#18)")
-        void refusalColourCodeIsTranslated() {
-            chatConfig.setAntiSpamEnabled(true);
-            when(antiSpamService.checkSpam(player, "fast")).thenReturn("&cPlease wait before sending another message.");
-
-            AsyncPlayerChatEvent event = createChatEvent("fast");
-            listener.onChat(event);
-
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            assertThat(captor.getValue()).endsWith("\u00a7cPlease wait before sending another message.")
-                    .doesNotContain("&c");
+    @Test
+    void reconnectDoesNotResetTheSameUuidAndBypassStillPrecedesAllChecks(ServerMock server) {
+        var player = player(server, "Sender");
+        for (int count = 0; count < chat.getAntiSpamMaxDuplicate(); count++) {
+            assertThat(fire(server, player, "repeated text", player).isCancelled()).isFalse();
         }
+        assertThat(player.disconnect()).isTrue();
+        assertThat(player.reconnect()).isTrue();
+        assertThat(fire(server, player, "repeated text", player).isCancelled()).isTrue();
+        grant(server, player, "ultichat.spam.bypass", true);
+        assertThat(fire(server, player, "ALL CAPS MESSAGE", player).isCancelled()).isFalse();
+        grant(server, player, "ultichat.spam.bypass", false);
+        assertThat(fire(server, player, "ALL CAPS MESSAGE", player).isCancelled()).isTrue();
+    }
 
-        @Test
-        @DisplayName("Should record message when not spam")
-        void shouldRecordMessageWhenNotSpam() {
-            chatConfig.setAntiSpamEnabled(true);
-            when(antiSpamService.checkSpam(player, "hello")).thenReturn(null);
+    @Test
+    void emojiPermissionAndChannelRecipientFilteringAreIndependent(ServerMock server) {
+        var sender = player(server, "Sender");
+        var receiver = player(server, "Receiver");
+        channelService.setPlayerChannel(receiver.getUniqueId(), "local");
+        grant(server, sender, "ultichat.emoji", false);
+        var denied = fire(server, sender, ":heart:", sender, receiver);
+        assertThat(denied.viewers()).containsExactly(sender);
+        assertThat(denied.message()).isEqualTo(Component.text(":heart:"));
 
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            listener.onChat(event);
+        boolean enabled = channels.isEnabled();
+        try {
+            channels.setEnabled(false);
+            grant(server, sender, "ultichat.emoji", true);
+            var allowed = fire(server, sender, ":heart:", sender, receiver);
+            assertThat(allowed.viewers()).containsExactlyInAnyOrder(sender, receiver);
+            assertThat(allowed.message()).isEqualTo(Component.text("❤"));
+        } finally {
+            channels.setEnabled(enabled);
+        }
+    }
 
-            verify(antiSpamService).recordMessage(playerUuid, "hello");
+    @Test
+    void knownHistoricalChannelFormatFallsBackWithoutErasingIt(ServerMock server) {
+        var sender = player(server, "Sender");
+        var viewer = player(server, "Viewer");
+        viewer.setLocale(Locale.SIMPLIFIED_CHINESE);
+        Map<String, Object> global = channels.getChannels().get("global");
+        String oldFormat = "{display}&f: {message}";
+        global.put("format", oldFormat);
+        try {
+            var event = fire(server, sender, "hello", sender, viewer);
+            assertThat(plain(render(event, sender, sender))).isEqualTo("[Global] Sender: hello");
+            assertThat(plain(render(event, sender, viewer))).isEqualTo("[全局] Sender: hello");
+            assertThat(global).containsEntry("format", oldFormat);
+
+            global.put("format", "{display}&f: {message}!");
+            var custom = fire(server, sender, "hello", viewer);
+            assertThat(plain(render(custom, sender, viewer))).isEqualTo("[全局]: hello!");
+        } finally {
+            global.remove("format");
+        }
+    }
+
+    @Test
+    void formatRendersLiteralPercentAndNicknameSlots(ServerMock server) {
+        var sender = player(server, "Sender");
+        sender.displayName(Component.text("Nickname {message} %placeholder% %2$s 100%"));
+        String original = chat.getChatFormat();
+        try {
+            chat.setChatFormat("&a100% {displayname}: &7{message}%");
+            var event = fire(server, sender, "hello", sender);
+            assertThat(LegacyComponentSerializer.legacySection().serialize(render(event, sender, sender)))
+                    .isEqualTo("§f[Global] §a100% Nickname {message} %placeholder% %2$s 100%: §7hello%");
+
+            chat.setChatFormatEnabled(false);
+            assertThat(fire(server, sender, "hello", sender).renderer()).isSameAs(ChatRenderer.defaultRenderer());
+        } finally {
+            chat.setChatFormat(original);
+            chat.setChatFormatEnabled(true);
+        }
+    }
+
+    @Test
+    void mentionConfigRespectsSilenceFallbackAndSelfMention(ServerMock server) {
+        var sender = player(server, "Sender");
+        var mentioned = player(server, "Mentioned");
+        String sound = chat.getMentionSound();
+        boolean selfMention = chat.isSelfMention();
+        try {
+            chat.setSelfMention(false);
+            chat.setMentionSound("NOT_A_SOUND");
+            var highlighted = fire(server, sender, "@Mentioned hello", sender, mentioned);
+            mentioned.assertSoundHeard(Sound.ENTITY_EXPERIENCE_ORB_PICKUP);
+            assertThat(LegacyComponentSerializer.legacySection().serialize(highlighted.message())).contains("§e@Mentioned");
+            assertThat(fire(server, sender, "@Sender hi", sender).message()).isEqualTo(Component.text("@Sender hi"));
+            assertThat(sender.getHeardSounds()).isEmpty();
+
+            chat.setSelfMention(true);
+            chat.setMentionSound("");
+            assertThat(LegacyComponentSerializer.legacySection().serialize(fire(server, sender, "@Sender hi", sender).message()))
+                    .contains("§e@Sender");
+            assertThat(sender.getHeardSounds()).isEmpty();
+
+            chat.setMentionsEnabled(false);
+            assertThat(fire(server, sender, "@Sender hi", sender).message()).isEqualTo(Component.text("@Sender hi"));
+        } finally {
+            chat.setMentionSound(sound);
+            chat.setSelfMention(selfMention);
+            chat.setMentionsEnabled(true);
+        }
+    }
+
+    static PlayerMock player(ServerMock server, String name) {
+        var player = server.addPlayer(name);
+        player.setLocale(Locale.ENGLISH);
+        while (player.nextComponentMessage() != null) {
+            continue;
+        }
+        return player;
+    }
+
+    @Test
+    @Order(Integer.MAX_VALUE)
+    void expandsTheTemplateButNotTheNicknameOrMessageWithPlaceholderApiInstalled(ServerMock server) {
+        var sender = player(server, "Sender");
+        sender.displayName(Component.text("Nick %x% {message}"));
+        String original = chat.getChatFormat();
+        MockBukkit.createMockPlugin("PlaceholderAPI");
+        try (var placeholders = mockStatic(PlaceholderAPI.class)) {
+            placeholders.when(() -> PlaceholderAPI.setPlaceholders(eq(sender), anyString()))
+                    .thenAnswer(call -> call.<String>getArgument(1).replace("%x%", "expanded"));
+            chat.setChatFormat("%x% {displayname}: {message}");
+            var event = fire(server, sender, "body %x% {message}", sender);
             assertThat(event.isCancelled()).isFalse();
-        }
-
-        @Test
-        @DisplayName("Should bypass anti-spam with permission")
-        void shouldBypassWithPermission() {
-            chatConfig.setAntiSpamEnabled(true);
-            when(player.hasPermission("ultichat.spam.bypass")).thenReturn(true);
-
-            AsyncPlayerChatEvent event = createChatEvent("message");
-            listener.onChat(event);
-
-            verify(antiSpamService, never()).checkSpam(any(), anyString());
-            assertThat(event.isCancelled()).isFalse();
-        }
-
-        @Test
-        @DisplayName("Should skip anti-spam when disabled")
-        void shouldSkipWhenDisabled() {
-            chatConfig.setAntiSpamEnabled(false);
-
-            AsyncPlayerChatEvent event = createChatEvent("message");
-            listener.onChat(event);
-
-            verify(antiSpamService, never()).checkSpam(any(), anyString());
-            verify(antiSpamService, never()).recordMessage(any(), anyString());
-        }
-
-        @Test
-        @DisplayName("Should not record message when spam cancelled")
-        void shouldNotRecordWhenCancelled() {
-            chatConfig.setAntiSpamEnabled(true);
-            when(antiSpamService.checkSpam(player, "spam")).thenReturn("blocked");
-
-            AsyncPlayerChatEvent event = createChatEvent("spam");
-            listener.onChat(event);
-
-            verify(antiSpamService, never()).recordMessage(any(), anyString());
+            assertThat(plain(render(event, sender, sender)))
+                    .isEqualTo("[Global] expanded Nick %x% {message}: body %x% {message}");
+        } finally {
+            chat.setChatFormat(original);
         }
     }
 
-    // ==================== Emoji Tests ====================
-
-    @Nested
-    @DisplayName("Emoji Replacement")
-    class EmojiTests {
-
-        @Test
-        @DisplayName("Should replace emojis when player has permission")
-        void shouldReplaceEmojisWithPermission() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-            when(player.hasPermission("ultichat.emoji")).thenReturn(true);
-            when(emojiService.replaceEmojis(":heart:")).thenReturn("\u2764");
-
-            AsyncPlayerChatEvent event = createChatEvent(":heart:");
-            listener.onChat(event);
-
-            assertThat(event.getMessage()).isEqualTo("\u2764");
-        }
-
-        @Test
-        @DisplayName("Should not replace emojis without permission")
-        void shouldNotReplaceWithoutPermission() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-            when(player.hasPermission("ultichat.emoji")).thenReturn(false);
-
-            AsyncPlayerChatEvent event = createChatEvent(":heart:");
-            listener.onChat(event);
-
-            verify(emojiService, never()).replaceEmojis(anyString());
-            assertThat(event.getMessage()).isEqualTo(":heart:");
-        }
+    static void grant(ServerMock server, Player player, String permission, boolean allowed) {
+        player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), permission, allowed);
     }
 
-    // ==================== Channel Tests ====================
-
-    @Nested
-    @DisplayName("Channel Filtering")
-    class ChannelTests {
-
-        @Test
-        @DisplayName("Should filter recipients by channel")
-        void shouldFilterRecipientsByChannel() {
-            channelConfig.setEnabled(true);
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-
-            Player other = ChatTestHelper.createMockPlayer("Other", UUID.randomUUID());
-            Set<Player> original = new HashSet<>(Arrays.asList(player, other));
-
-            Set<Player> filtered = new HashSet<>();
-            filtered.add(player);
-            when(channelService.filterRecipients(eq(player), any())).thenReturn(filtered);
-
-            AsyncPlayerChatEvent event = createChatEventWithRecipients("hello", original);
-            listener.onChat(event);
-
-            assertThat(event.getRecipients()).containsExactly(player);
-        }
-
-        @Test
-        @DisplayName("Should not filter when channels disabled")
-        void shouldNotFilterWhenDisabled() {
-            channelConfig.setEnabled(false);
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-
-            Player other = ChatTestHelper.createMockPlayer("Other", UUID.randomUUID());
-            Set<Player> original = new HashSet<>(Arrays.asList(player, other));
-
-            AsyncPlayerChatEvent event = createChatEventWithRecipients("hello", original);
-            listener.onChat(event);
-
-            verify(channelService, never()).filterRecipients(any(), any());
-            assertThat(event.getRecipients()).hasSize(2);
-        }
+    static AsyncChatEvent fire(ServerMock server, Player player, String line, Audience... viewers) {
+        var event = event(player, line, Set.of(viewers));
+        server.getPluginManager().callEvent(event);
+        return event;
     }
 
-    // ==================== Chat Format Tests ====================
-
-    @Nested
-    @DisplayName("Chat Format")
-    class ChatFormatTests {
-
-        @Test
-        @DisplayName("Should apply chat format with player name placeholder")
-        void shouldApplyFormatWithPlayerName() {
-            chatConfig.setChatFormatEnabled(true);
-            chatConfig.setChatFormat("{player}: {message}");
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            listener.onChat(event);
-
-            assertThat(event.getFormat()).contains("%1$s");
-            assertThat(event.getFormat()).contains("%2$s");
-        }
-
-        @Test
-        @DisplayName("Should prepend channel display name when channels enabled")
-        void shouldPrependChannelDisplayName() {
-            chatConfig.setChatFormatEnabled(true);
-            chatConfig.setChatFormat("{player}: {message}");
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(true);
-
-            when(channelService.getPlayerChannel(playerUuid)).thenReturn("global");
-            when(channelService.getChannelDisplayName("global")).thenReturn("[Global]");
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            listener.onChat(event);
-
-            assertThat(event.getFormat()).startsWith("[Global] ");
-        }
-
-        @Test
-        @DisplayName("Should translate color codes in format")
-        void shouldTranslateColorCodesInFormat() {
-            chatConfig.setChatFormatEnabled(true);
-            chatConfig.setChatFormat("&a{player}&7: {message}");
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            listener.onChat(event);
-
-            assertThat(event.getFormat()).contains("\u00a7a");
-            assertThat(event.getFormat()).contains("\u00a77");
-        }
-
-        @Test
-        @DisplayName("Should replace displayname placeholder")
-        void shouldReplaceDisplayName() {
-            chatConfig.setChatFormatEnabled(true);
-            chatConfig.setChatFormat("{displayname} says: {message}");
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-
-            when(player.getDisplayName()).thenReturn("FancyPlayer");
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            listener.onChat(event);
-
-            assertThat(event.getFormat()).contains("FancyPlayer");
-        }
-
-        @Test
-        @DisplayName("Should not apply format when disabled")
-        void shouldNotApplyFormatWhenDisabled() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            String originalFormat = event.getFormat();
-            listener.onChat(event);
-
-            assertThat(event.getFormat()).isEqualTo(originalFormat);
-        }
-
-        @Test
-        @DisplayName("Should translate color codes in message with permission")
-        void shouldTranslateColorInMessage() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-            when(player.hasPermission("ultichat.color")).thenReturn(true);
-
-            AsyncPlayerChatEvent event = createChatEvent("&ahello");
-            listener.onChat(event);
-
-            assertThat(event.getMessage()).contains("\u00a7a");
-        }
-
-        @Test
-        @DisplayName("Should not translate color codes without permission")
-        void shouldNotTranslateColorWithoutPermission() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-            when(player.hasPermission("ultichat.color")).thenReturn(false);
-
-            AsyncPlayerChatEvent event = createChatEvent("&ahello");
-            listener.onChat(event);
-
-            assertThat(event.getMessage()).isEqualTo("&ahello");
-        }
+    static AsyncChatEvent event(Player player, String line, Set<Audience> viewers) {
+        var component = Component.text(line);
+        return new AsyncChatEvent(false, player, new HashSet<>(viewers), ChatRenderer.defaultRenderer(), component,
+                component, SignedMessage.system(line, component));
     }
 
-    // ==================== Mention Tests ====================
-
-    @Nested
-    @DisplayName("Mentions")
-    class MentionTests {
-
-        @Test
-        @DisplayName("Should highlight mentioned player name")
-        void shouldHighlightMention() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(true);
-            chatConfig.setMentionFormat("&e@{player}&r");
-            chatConfig.setMentionSound("ENTITY_EXPERIENCE_ORB_PICKUP");
-            chatConfig.setSelfMention(false);
-            channelConfig.setEnabled(false);
-
-            Player mentioned = ChatTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-
-            // Mock Bukkit.getOnlinePlayers()
-            List<Player> onlinePlayers = Arrays.asList(player, mentioned);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("Hello @Alice!");
-            listener.onChat(event);
-
-            // The message should contain the formatted mention
-            assertThat(event.getMessage()).contains("@Alice");
-            assertThat(event.getMessage()).contains("\u00a7e");
-        }
-
-        @Test
-        @DisplayName("Should play sound to mentioned player")
-        void shouldPlaySoundToMentioned() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(true);
-            chatConfig.setMentionFormat("&e@{player}&r");
-            chatConfig.setMentionSound("ENTITY_EXPERIENCE_ORB_PICKUP");
-            chatConfig.setSelfMention(false);
-            channelConfig.setEnabled(false);
-
-            Player mentioned = ChatTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-
-            List<Player> onlinePlayers = Arrays.asList(player, mentioned);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("Hey @Alice");
-            listener.onChat(event);
-
-            verify(mentioned).playSound(any(org.bukkit.Location.class), any(org.bukkit.Sound.class), anyFloat(), anyFloat());
-        }
-
-        @Test
-        @DisplayName("Should block self-mention when disabled")
-        void shouldBlockSelfMention() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(true);
-            chatConfig.setMentionFormat("&e@{player}&r");
-            chatConfig.setSelfMention(false);
-            channelConfig.setEnabled(false);
-
-            List<Player> onlinePlayers = Collections.singletonList(player);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("@TestPlayer hello");
-            listener.onChat(event);
-
-            // Self-mention should NOT be formatted
-            assertThat(event.getMessage()).isEqualTo("@TestPlayer hello");
-        }
-
-        @Test
-        @DisplayName("Should allow self-mention when enabled")
-        void shouldAllowSelfMention() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(true);
-            chatConfig.setMentionFormat("&e@{player}&r");
-            chatConfig.setMentionSound("ENTITY_EXPERIENCE_ORB_PICKUP");
-            chatConfig.setSelfMention(true);
-            channelConfig.setEnabled(false);
-
-            List<Player> onlinePlayers = Collections.singletonList(player);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("@TestPlayer hi");
-            listener.onChat(event);
-
-            assertThat(event.getMessage()).contains("\u00a7e");
-        }
-
-        @Test
-        @DisplayName("Should not process mentions when disabled")
-        void shouldNotProcessMentionsWhenDisabled() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-
-            Player mentioned = ChatTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-
-            List<Player> onlinePlayers = Arrays.asList(player, mentioned);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("@Alice hi");
-            listener.onChat(event);
-
-            // Message should remain unchanged
-            assertThat(event.getMessage()).isEqualTo("@Alice hi");
-            verify(mentioned, never()).playSound(any(org.bukkit.Location.class), any(org.bukkit.Sound.class), anyFloat(), anyFloat());
-        }
-
-        @Test
-        @DisplayName("A mention sound that is not one plays the default sound, which the load warning names")
-        void shouldHandleInvalidSound() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(true);
-            chatConfig.setMentionFormat("&e@{player}&r");
-            chatConfig.setMentionSound("INVALID_SOUND_NAME");
-            chatConfig.setSelfMention(false);
-            channelConfig.setEnabled(false);
-
-            Player mentioned = ChatTestHelper.createMockPlayer("Alice", UUID.randomUUID());
-
-            List<Player> onlinePlayers = Arrays.asList(player, mentioned);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("@Alice hi");
-            listener.onChat(event);
-
-            verify(mentioned).playSound(any(org.bukkit.Location.class), eq(com.cryptomorin.xseries.XSound.ENTITY_EXPERIENCE_ORB_PICKUP.get()), anyFloat(), anyFloat());
-        }
-
-        @Test
-        @DisplayName("Should not highlight when no matching player online")
-        void shouldNotHighlightNoMatch() {
-            chatConfig.setChatFormatEnabled(false);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(true);
-            chatConfig.setMentionFormat("&e@{player}&r");
-            channelConfig.setEnabled(false);
-
-            // Only current player online, no "Bob"
-            List<Player> onlinePlayers = Collections.singletonList(player);
-            doReturn(onlinePlayers).when(ChatTestHelper.getMockServer()).getOnlinePlayers();
-
-            AsyncPlayerChatEvent event = createChatEvent("@Bob hi");
-            listener.onChat(event);
-
-            assertThat(event.getMessage()).isEqualTo("@Bob hi");
-        }
+    private static Component render(AsyncChatEvent event, Player player, Audience viewer) {
+        return event.renderer().render(player, player.displayName(), event.message(), viewer);
     }
 
-    // ==================== Format String Escaping ====================
-
-    @Nested
-    @DisplayName("Format String Escaping")
-    class FormatEscapingTests {
-
-        @Test
-        @DisplayName("Should preserve %1$s and %2$s format specifiers")
-        void shouldPreserveFormatSpecifiers() {
-            String result = ChatListener.escapeFormatString("%1$s: %2$s");
-            assertThat(result).isEqualTo("%1$s: %2$s");
-        }
-
-        @Test
-        @DisplayName("Should escape stray percent characters")
-        void shouldEscapeStrayPercent() {
-            String result = ChatListener.escapeFormatString("100% done %1$s");
-            assertThat(result).isEqualTo("100%% done %1$s");
-        }
-
-        @Test
-        @DisplayName("Should handle null input")
-        void shouldHandleNull() {
-            assertThat(ChatListener.escapeFormatString(null)).isNull();
-        }
-
-        @Test
-        @DisplayName("Should handle string without percent")
-        void shouldHandleNoPercent() {
-            String result = ChatListener.escapeFormatString("hello world");
-            assertThat(result).isEqualTo("hello world");
-        }
-
-        @Test
-        @DisplayName("Should handle percent at end of string")
-        void shouldHandlePercentAtEnd() {
-            String result = ChatListener.escapeFormatString("test%");
-            assertThat(result).isEqualTo("test%%");
-        }
-    }
-
-    // ==================== Per-channel format (UltiKits/UltiChat#16) ====================
-
-    /**
-     * UltiKits/UltiChat#16. A channel's {@code format:} was declared and never applied. It is now
-     * wired, with the maintainer's rule for upgraded servers: a format byte-for-byte equal to one of
-     * the three strings earlier versions shipped (and wrote into every server's {@code channels.yml})
-     * is removed from the file when the module starts, so those servers keep today's line
-     * (UltiKits/UltiChat#18, pinned in {@code ChatConfigTextTest}); any format still in the file
-     * applies, with {@code {display}} standing for the channel's display name.
-     * <p>
-     * These tests use a real {@link ChannelService} and {@link ChannelConfig}, so the substitution is
-     * exercised together with the listener. Every sender is in {@code global}, whose shipped display
-     * name is {@code &f[Global]}.
-     */
-    @Nested
-    @DisplayName("Per-channel format (UltiKits/UltiChat#16)")
-    class PerChannelFormatTests {
-
-        /** Today's line for the global channel under the shipped chat.format, PlaceholderAPI absent. */
-        private static final String TODAYS_GLOBAL_LINE =
-                "§f[Global] §7[§f%%player_world%%§7] §f%1$s§7: §f%2$s";
-
-        private ChatListener realListener;
-        private ChannelConfig realChannelConfig;
-
-        @BeforeEach
-        void useRealChannelService() throws Exception {
-            chatConfig.setChatFormatEnabled(true);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            realChannelConfig = new ChannelConfig();
-            realChannelConfig.setEnabled(true);
-            ChannelService realChannelService = new ChannelService();
-            ChatTestHelper.setField(realChannelService, "config", realChannelConfig);
-            realListener = new ChatListener(chatConfig, realChannelConfig,
-                    antiSpamService, realChannelService, emojiService);
-        }
-
-        /** Sets (or, for null, removes) the global channel's format and returns the chat line. */
-        private String lineWithGlobalFormat(String format) {
-            Map<String, Map<String, Object>> channels = new HashMap<String, Map<String, Object>>();
-            Map<String, Object> global = new HashMap<String, Object>();
-            global.put("display-name", "&f[Global]");
-            if (format != null) {
-                global.put("format", format);
-            }
-            global.put("permission", "");
-            global.put("range", -1);
-            global.put("cross-world", true);
-            channels.put("global", global);
-            realChannelConfig.setChannels(channels);
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            realListener.onChat(event);
-            return event.getFormat();
-        }
-
-        @Test
-        @DisplayName("Unset: today's line, byte for byte")
-        void unsetIsTodaysLine() {
-            assertThat(lineWithGlobalFormat(null)).isEqualTo(TODAYS_GLOBAL_LINE);
-        }
-
-        @Test
-        @DisplayName("A format still in the configuration applies as written, a formerly shipped one included (the start removes those from the file)")
-        void formatInTheConfigurationApplies() {
-            assertThat(lineWithGlobalFormat("{display}&f: {message}")).isEqualTo("§f[Global]§f: %2$s");
-            assertThat(lineWithGlobalFormat("&c[Staff] &f{player}&7: {message}")).isEqualTo("§c[Staff] §f%1$s§7: %2$s");
-        }
-
-        @Test
-        @DisplayName("A one-character change to a shipped string is a custom format and applies")
-        void oneCharacterVariantApplies() {
-            // "&f" -> "&e": not one of the shipped strings any more.
-            assertThat(lineWithGlobalFormat("{display}&e: {message}"))
-                    .isEqualTo("§f[Global]§e: %2$s");
-            // A trailing space is also a change.
-            assertThat(lineWithGlobalFormat("&c[Staff] &f{player}&7: {message} "))
-                    .isEqualTo("§c[Staff] §f%1$s§7: %2$s ");
-        }
-
-        @Test
-        @DisplayName("{display} is the channel's display name, alongside the other placeholders")
-        void displayIsTheChannelDisplayName() {
-            when(player.getDisplayName()).thenReturn("Fancy");
-
-            assertThat(lineWithGlobalFormat("{display} {player} ({displayname}) > {message}"))
-                    .isEqualTo("§f[Global] %1$s (Fancy) > %2$s");
-        }
-
-        @Test
-        @DisplayName("With channels disabled, a channel's format is not used: the global format alone, as today")
-        void channelsDisabledIgnoresChannelFormat() {
-            realChannelConfig.setEnabled(false);
-
-            assertThat(lineWithGlobalFormat("{display} custom {message}"))
-                    .isEqualTo("§7[§f%%player_world%%§7] §f%1$s§7: §f%2$s");
-        }
-
-        @Test
-        @DisplayName("With chat.format-enabled false, a channel's format is not used either: no line format is set at all")
-        void formattingDisabledIgnoresChannelFormat() {
-            chatConfig.setChatFormatEnabled(false);
-            AsyncPlayerChatEvent untouched = createChatEvent("hello");
-
-            assertThat(lineWithGlobalFormat("{display} custom {message}")).isEqualTo(untouched.getFormat());
-        }
-    }
-
-    /**
-     * {@code onChat} runs off the main thread. Three different connection-scoped guards were tried
-     * here in turn, on three separate review rounds, and every one of them was the wrong shape of
-     * fix: {@code Player#isConnected()} (UltiKits/UltiChat#35) erased a reconnected player's own
-     * legitimate history; {@code Bukkit.getPlayer(UUID) == null} (the #40 review's own narrowing)
-     * left a stale write in place across a reconnect but otherwise still treated "a message landing
-     * after a reconnect" as something to react to; a per-connection generation number (the #40
-     * review, again) turned out to gate the write itself with a check-then-act race of its own.
-     * <p>
-     * The maintainer's final decision on this review (2026-09-29) is to stop treating this as a
-     * connection-scoped problem at all: anti-spam exists precisely to combine what the SAME player
-     * sends before and after a reconnect, so a message landing after a reconnect belongs in that
-     * player's own history, not something to be gated against. {@code recordMessage} is now
-     * unconditional, with no connection awareness anywhere in this class or in
-     * {@link AntiSpamService}; {@link AntiSpamService} expires its own entries purely by elapsed
-     * time (see its own tests for that). {@link PlayerChannelListenerTest} covers that quit no
-     * longer touches anti-spam state at all.
-     */
-    @Nested
-    @DisplayName("Anti-spam recording is unconditional -- no connection check of any kind (UltiKits/UltiChat#20, #35, #40 review, maintainer decision 2026-09-29)")
-    class RecordAfterQuit {
-
-        private AntiSpamService realAntiSpam;
-        private ChatListener realListener;
-
-        @BeforeEach
-        void useRealAntiSpamService() throws Exception {
-            chatConfig.setAntiSpamEnabled(true);
-            realAntiSpam = new AntiSpamService();
-            ChatTestHelper.setField(realAntiSpam, "config", chatConfig);
-            ChatTestHelper.setField(realAntiSpam, "plugin", ChatTestHelper.getMockPlugin());
-            realListener = new ChatListener(chatConfig, channelConfig,
-                    realAntiSpam, channelService, emojiService);
-        }
-
-        @SuppressWarnings("unchecked")
-        private Map<UUID, ?> map(String name) throws Exception {
-            return (Map<UUID, ?>) ChatTestHelper.getField(realAntiSpam, name);
-        }
-
-        @Test
-        @DisplayName("A message is recorded (control)")
-        void messageIsRecorded() throws Exception {
-            realListener.onChat(createChatEvent("hello"));
-
-            assertThat(map("lastMessageTime")).containsKey(playerUuid);
-            assertThat(map("recentMessages")).containsKey(playerUuid);
-        }
-
-        @Test
-        @DisplayName("Reconnecting does not bypass anti-spam: messages sent before and after a reconnect are counted together")
-        void reconnectDoesNotBypassAntiSpam() throws Exception {
-            chatConfig.setAntiSpamCooldown(0);
-            chatConfig.setAntiSpamMaxDuplicate(3);
-
-            // Three identical messages before a reconnect.
-            realListener.onChat(createChatEvent("spam"));
-            realListener.onChat(createChatEvent("spam"));
-            realListener.onChat(createChatEvent("spam"));
-
-            // The player disconnects and rejoins -- simulated by an independent PlayerChannelListener
-            // sharing no state with anti-spam at all, since quit no longer touches it (see
-            // PlayerChannelListenerTest). Nothing here needs to run for that to be true; the point of
-            // this test is that NOTHING erases realAntiSpam's state in between.
-
-            // A fourth identical message after the reconnect: if reconnecting reset this player's
-            // history, this would be accepted as a fresh start. It is refused instead -- the history
-            // from before the reconnect still counts.
-            AsyncPlayerChatEvent afterReconnect = createChatEvent("spam");
-            realListener.onChat(afterReconnect);
-
-            assertThat(afterReconnect.isCancelled())
-                    .as("the reconnect did not let a 4th identical message bypass duplicate detection")
-                    .isTrue();
-        }
-
-        @Test
-        @DisplayName("An old connection's own chat processing never clears any state, whatever else has happened since")
-        void oldConnectionsProcessingNeverClearsState() throws Exception {
-            // Two messages recorded -- standing in for two different connections' own activity, in
-            // whatever order their async processing actually completes in. There is no code path in
-            // ChatListener or AntiSpamService that removes an entry as a side effect of recording a
-            // message; the only way either map loses an entry is elapsed time (AntiSpamServiceTest)
-            // or reading a message from a different, unrelated UUID (which cannot touch this one).
-            realListener.onChat(createChatEvent("first"));
-            Object firstRecordedTime = map("lastMessageTime").get(playerUuid);
-
-            Player another = ChatTestHelper.createMockPlayer("AnotherPlayer", UUID.randomUUID());
-            realListener.onChat(createChatEventFor(another, "unrelated player's own message"));
-
-            assertThat(map("lastMessageTime")).as("this player's own record is untouched").containsKey(playerUuid);
-            assertThat(map("lastMessageTime").get(playerUuid)).isEqualTo(firstRecordedTime);
-            Collection<?> recent = (Collection<?>) map("recentMessages").get(playerUuid);
-            assertThat(recent).as("nothing was cleared").hasSize(1);
-        }
-    }
-
-    // ==================== UltiKits/UltiChat#32 ====================
-
-    /**
-     * The line a player sees is {@code String.format(format, displayName, message)}; these tests
-     * apply that last step themselves, so they read what is shown, not an intermediate string.
-     */
-    @Nested
-    @DisplayName("A display name is inserted as literal text, never as part of the template (UltiKits/UltiChat#32)")
-    class DisplayNameIsLiteral {
-
-        private String shownLine(String displayName, String format) {
-            chatConfig.setChatFormatEnabled(true);
-            chatConfig.setChatFormat(format);
-            chatConfig.setAntiSpamEnabled(false);
-            chatConfig.setMentionsEnabled(false);
-            channelConfig.setEnabled(false);
-            when(player.getDisplayName()).thenReturn(displayName);
-
-            AsyncPlayerChatEvent event = createChatEvent("hello");
-            listener.onChat(event);
-            return String.format(event.getFormat(), displayName, event.getMessage());
-        }
-
-        @Test
-        @DisplayName("a display name containing {message} does not repeat the message")
-        void messageTokenStaysLiteral() {
-            assertThat(shownLine("Evil {message}", "{displayname} says: {message}"))
-                    .isEqualTo("Evil {message} says: hello");
-        }
-
-        @Test
-        @DisplayName("a display name containing a format specifier or a percent sign is shown as written")
-        void formatSpecifierStaysLiteral() {
-            assertThat(shownLine("Nick %2$s 100%", "{displayname} says: {message}"))
-                    .isEqualTo("Nick %2$s 100% says: hello");
-        }
-
-        @Test
-        @DisplayName("with PlaceholderAPI installed, a placeholder in a display name is not expanded")
-        void placeholderStaysLiteral() {
-            org.bukkit.plugin.PluginManager pluginManager = Bukkit.getPluginManager();
-            when(pluginManager.getPlugin("PlaceholderAPI")).thenReturn(mock(org.bukkit.plugin.Plugin.class));
-            try (MockedStatic<me.clip.placeholderapi.PlaceholderAPI> papi =
-                         mockStatic(me.clip.placeholderapi.PlaceholderAPI.class)) {
-                papi.when(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(any(Player.class), anyString()))
-                        .thenAnswer(inv -> ((String) inv.getArgument(1)).replace("%server_name%", "SECRET"));
-
-                assertThat(shownLine("Nick %server_name%", "[%server_name%] {displayname}: {message}"))
-                        .as("the operator's own placeholder expands; the player's does not")
-                        .isEqualTo("[SECRET] Nick %server_name%: hello");
-            }
-        }
-
-        @Test
-        @DisplayName("control: '&' colour codes in a display name are still shown as colour")
-        void colourCodesStillTranslate() {
-            assertThat(shownLine("&cRed", "{displayname}: {message}")).isEqualTo("\u00a7cRed: hello");
-        }
-
-        @Test
-        @DisplayName("control: an ordinary display name shows as before")
-        void ordinaryDisplayName() {
-            assertThat(shownLine("Fancy", "{displayname} says: {message}")).isEqualTo("Fancy says: hello");
-        }
+    private static String plain(Component text) {
+        return PlainTextComponentSerializer.plainText().serialize(text);
     }
 }

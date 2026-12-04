@@ -2,9 +2,12 @@ package com.ultikits.plugins.chat.commands;
 
 import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.service.AutoReplyService;
+import com.ultikits.plugins.chat.text.ChatText;
+import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.abstracts.ReloadReport;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.command.CmdExecutor;
 import com.ultikits.ultitools.annotations.command.CmdMapping;
 import com.ultikits.ultitools.annotations.command.CmdParam;
@@ -13,7 +16,9 @@ import com.ultikits.ultitools.annotations.command.CmdTarget;
 import com.ultikits.ultitools.config.ConfigEntryPresenceException;
 import com.ultikits.ultitools.config.ConfigWriteRefusedException;
 import com.ultikits.ultitools.config.EntryPresence;
-import org.bukkit.ChatColor;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import org.bukkit.command.CommandSender;
 
 import java.io.IOException;
@@ -27,11 +32,14 @@ import java.util.Map;
  * @version 1.0.0
  */
 @CmdTarget(CmdTarget.CmdTargetType.BOTH)
-@CmdExecutor(permission = "ultichat.admin", description = "command_description_admin", alias = {"uchat"})
+@CmdExecutor(permission = "ultichat.admin", description = "chat.command.description.admin", alias = {"uchat"})
 public class ChatAdminCommands extends BaseCommandExecutor {
 
     private final UltiToolsPlugin plugin;
     private final AutoReplyService autoReplyService;
+
+    @Autowired
+    private Messages messages;
 
     public ChatAdminCommands(UltiToolsPlugin plugin, AutoReplyService autoReplyService) {
         this.plugin = plugin;
@@ -50,22 +58,19 @@ public class ChatAdminCommands extends BaseCommandExecutor {
         } catch (Exception | Error e) {
             // The framework has logged the failure; the sender is told it and its cause (UltiKits/UltiChat#48).
             String cause = e.getMessage() == null || e.getMessage().isEmpty() ? e.getClass().getSimpleName() : e.getMessage();
-            // Colour only our template, never reinterpret a value echoed by the framework (#49).
-            sender.sendMessage(UltiChat.fillOnce(
-                    ChatColor.translateAlternateColorCodes('&', plugin.i18n("config_reload_failed")), "{0}", cause));
+            messages.send(sender, messages.key("chat.config.reload.failed"), Arg.string("cause", cause));
             return;
         }
         if (report != null && report.isPartial()) {
-            sender.sendMessage(UltiChat.fillOnce(
-                    ChatColor.translateAlternateColorCodes('&', plugin.i18n("config_reload_partial")),
-                    "{0}", String.join("; ", report.getPartialReasons())));
+            messages.send(sender, messages.key("chat.config.reload.partial"),
+                    Arg.string("details", String.join("; ", report.getPartialReasons())));
             return;
         }
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("config_reloaded")));
+        messages.send(sender, messages.key("chat.config.reloaded"));
         if (plugin instanceof UltiChat) {
-            String warning = ((UltiChat) plugin).getReloadWarning();
+            Text warning = ((UltiChat) plugin).getReloadWarning(sender);
             if (warning != null) {
-                sender.sendMessage(warning);
+                messages.send(sender, warning);
             }
         }
     }
@@ -78,10 +83,10 @@ public class ChatAdminCommands extends BaseCommandExecutor {
     public void onAutoReplyList(@CmdSender CommandSender sender) {
         Map<String, Map<String, Object>> rules = autoReplyService.getRules();
 
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("autoreply_list_header")));
+        messages.send(sender, messages.key("chat.autoreply.list.header"));
 
         if (rules.isEmpty()) {
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.i18n("autoreply_list_empty")));
+            messages.send(sender, messages.key("chat.autoreply.list.empty"));
             return;
         }
 
@@ -95,11 +100,9 @@ public class ChatAdminCommands extends BaseCommandExecutor {
             String modeStr = mode != null ? mode.toString() : "contains";
             String responseStr = response != null ? response.toString() : "";
 
-            // One pass: a rule name, keyword or response that itself contains {1}, {2} or {3} is
-            // shown as written, never rewritten by a later placeholder (UltiKits/UltiChat#39)
-            String line = UltiChat.fillOnce(plugin.i18n("autoreply_list_entry"),
-                    "{0}", name, "{1}", keywordStr, "{2}", modeStr, "{3}", responseStr);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', line));
+            messages.send(sender, messages.key("chat.autoreply.list.entry"),
+                    Arg.string("rule", name), Arg.component("keyword", LegacyConfigText.text(keywordStr)),
+                    Arg.string("mode", modeStr), Arg.component("response", LegacyConfigText.text(responseStr)));
         }
     }
 
@@ -128,14 +131,12 @@ public class ChatAdminCommands extends BaseCommandExecutor {
         if (name.indexOf(AutoReplyService.UNUSABLE_NAME_CHARACTER) >= 0) {
             // The configuration file stores the rule under its name as a path, so a '.' splits it
             // into two keys and the rule is renamed and disabled on the next read (UltiKits/UltiChat#25)
-            String msg = plugin.i18n("autoreply_invalid_name").replace("{0}", name);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            messages.send(sender, messages.key("chat.autoreply.invalid.name"), Arg.string("rule", name));
             return;
         }
         Map<String, Map<String, Object>> rules = autoReplyService.getRules();
         if (rules.get(name) != null) {
-            String msg = plugin.i18n("autoreply_exists").replace("{0}", name);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            messages.send(sender, messages.key("chat.autoreply.exists"), Arg.string("rule", name));
             return;
         }
 
@@ -148,8 +149,7 @@ public class ChatAdminCommands extends BaseCommandExecutor {
             reportReplacedByPanel(sender, name);
             return;
         }
-        String msg = plugin.i18n("autoreply_added").replace("{0}", name);
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+        messages.send(sender, messages.key("chat.autoreply.added"), Arg.string("rule", name));
     }
 
     /**
@@ -183,8 +183,7 @@ public class ChatAdminCommands extends BaseCommandExecutor {
     void onAutoReplySetKeyword(CommandSender sender, String name, String keyword) {
         Map<String, Map<String, Object>> rules = autoReplyService.getRules();
         if (rules.get(name) == null) {
-            String msg = plugin.i18n("autoreply_not_found").replace("{0}", name);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            messages.send(sender, messages.key("chat.autoreply.not.found"), Arg.string("rule", name));
             return;
         }
 
@@ -197,9 +196,8 @@ public class ChatAdminCommands extends BaseCommandExecutor {
             reportReplacedByPanel(sender, name);
             return;
         }
-        // One pass, so a rule name containing {1} is shown as written (UltiKits/UltiChat#39)
-        String msg = UltiChat.fillOnce(plugin.i18n("autoreply_keyword_set"), "{0}", name, "{1}", keyword);
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+        messages.send(sender, messages.key("chat.autoreply.keyword.set"),
+                Arg.string("rule", name), Arg.component("keyword", LegacyConfigText.text(keyword)));
     }
 
     /**
@@ -211,8 +209,7 @@ public class ChatAdminCommands extends BaseCommandExecutor {
                                   @CmdParam("name") String name) {
         Map<String, Map<String, Object>> rules = autoReplyService.getRules();
         if (!rules.containsKey(name)) {
-            String msg = plugin.i18n("autoreply_not_found").replace("{0}", name);
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            messages.send(sender, messages.key("chat.autoreply.not.found"), Arg.string("rule", name));
             return;
         }
 
@@ -225,8 +222,7 @@ public class ChatAdminCommands extends BaseCommandExecutor {
             reportReplacedByPanel(sender, name);
             return;
         }
-        String msg = plugin.i18n("autoreply_removed").replace("{0}", name);
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+        messages.send(sender, messages.key("chat.autoreply.removed"), Arg.string("rule", name));
     }
 
     /**
@@ -253,9 +249,9 @@ public class ChatAdminCommands extends BaseCommandExecutor {
             // add found the rule already in the file - an operator wrote it by hand since the last reload - and
             // setkeyword found it no longer there. Nothing was written and the rule set is rolled back; the sender is
             // told which, and nothing is logged here because the reply is the whole report.
-            String msg = ((ConfigEntryPresenceException) cause).getRequired() == EntryPresence.MUST_BE_ABSENT
-                    ? plugin.i18n("autoreply_exists") : plugin.i18n("autoreply_not_in_file");
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg.replace("{0}", name)));
+            String key = ((ConfigEntryPresenceException) cause).getRequired() == EntryPresence.MUST_BE_ABSENT
+                    ? "chat.autoreply.exists" : "chat.autoreply.not.in.file";
+            messages.send(sender, messages.key(key), Arg.string("rule", name));
             return;
         }
         if (cause instanceof ConfigWriteRefusedException) {
@@ -265,16 +261,14 @@ public class ChatAdminCommands extends BaseCommandExecutor {
             // (maintainer decision 2026-10-05, UltiKits/UltiChat#50).
             // One WARNING with the framework's message (file and reason, no value), so the reply's pointer to the
             // server log holds even for a refusal the framework itself does not log (#50 review, P3-3).
-            plugin.getLogger().warn(UltiChat.fillOnce(plugin.i18n("log_autoreply_not_saved_refused"),
-                    "{RULE}", name, "{REASON}", String.valueOf(cause.getMessage())));
-            String msg = UltiChat.fillOnce(plugin.i18n("autoreply_not_saved_refused"),
-                    "{0}", name, "{1}", ((ConfigWriteRefusedException) cause).getReason());
-            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+            plugin.getLogger().warn(ChatText.log(messages, "chat.log.autoreply.not.saved.refused",
+                    Arg.string("rule", name), Arg.string("reason", String.valueOf(cause.getMessage()))));
+            messages.send(sender, messages.key("chat.autoreply.not.saved.refused"),
+                    Arg.string("rule", name), Arg.string("reason", ((ConfigWriteRefusedException) cause).getReason()));
             return;
         }
-        plugin.getLogger().error(cause, plugin.i18n("log_autoreply_save_failed").replace("{RULE}", name));
-        String msg = plugin.i18n("autoreply_save_failed").replace("{0}", name);
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+        plugin.getLogger().error(cause, ChatText.log(messages, "chat.log.autoreply.save.failed", Arg.string("rule", name)));
+        messages.send(sender, messages.key("chat.autoreply.save.failed"), Arg.string("rule", name));
     }
 
     /**
@@ -287,17 +281,16 @@ public class ChatAdminCommands extends BaseCommandExecutor {
      * @param name   the rule name the command was changing
      */
     private void reportReplacedByPanel(CommandSender sender, String name) {
-        String msg = plugin.i18n("autoreply_not_applied").replace("{0}", name);
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', msg));
+        messages.send(sender, messages.key("chat.autoreply.not.applied"), Arg.string("rule", name));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
-        sender.sendMessage(ChatColor.GOLD + plugin.i18n("help_admin_header"));
-        sender.sendMessage(ChatColor.AQUA + "/uchat reload" + ChatColor.WHITE + " - " + plugin.i18n("help_admin_reload"));
-        sender.sendMessage(ChatColor.AQUA + "/uchat autoreply list" + ChatColor.WHITE + " - " + plugin.i18n("help_admin_autoreply_list"));
-        sender.sendMessage(ChatColor.AQUA + "/uchat autoreply add <name> <response...>" + ChatColor.WHITE + " - " + plugin.i18n("help_admin_autoreply_add"));
-        sender.sendMessage(ChatColor.AQUA + "/uchat autoreply setkeyword <name> <keyword...>" + ChatColor.WHITE + " - " + plugin.i18n("help_admin_autoreply_setkeyword"));
-        sender.sendMessage(ChatColor.AQUA + "/uchat autoreply remove <name>" + ChatColor.WHITE + " - " + plugin.i18n("help_admin_autoreply_remove"));
+        messages.send(sender, messages.key("chat.help.admin.header"));
+        messages.send(sender, messages.key("chat.help.admin.reload"));
+        messages.send(sender, messages.key("chat.help.admin.autoreply.list"));
+        messages.send(sender, messages.key("chat.help.admin.autoreply.add"));
+        messages.send(sender, messages.key("chat.help.admin.autoreply.setkeyword"));
+        messages.send(sender, messages.key("chat.help.admin.autoreply.remove"));
     }
 }

@@ -3,7 +3,10 @@ package com.ultikits.plugins.chat.config;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.chat.text.ChatText;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 
 import java.io.File;
 import java.io.IOException;
@@ -40,7 +43,7 @@ public final class RemovedConfigKeys {
 
     static {
         Map<String, String> chat = new LinkedHashMap<String, String>();
-        chat.put("anti-spam.mute-duration", "removed_key_reason_mute_duration");
+        chat.put("anti-spam.mute-duration", "chat.removed.key.reason.mute.duration");
 
         Map<String, Map<String, String>> removed = new LinkedHashMap<String, Map<String, String>>();
         removed.put("config/chat.yml", Collections.unmodifiableMap(chat));
@@ -49,20 +52,6 @@ public final class RemovedConfigKeys {
 
     private RemovedConfigKeys() {
         // Utility class
-    }
-
-    /**
-     * The guidance printed for one removed key, from the language file. Each removed key names its
-     * own entry here, so a key added to {@link #REMOVED} without a case fails loudly instead of being
-     * given another key's explanation.
-     */
-    private static String reasonFor(String removedKey, UltiToolsPlugin plugin) {
-        switch (removedKey) {
-            case "anti-spam.mute-duration":
-                return plugin.i18n("removed_key_reason_mute_duration");
-            default:
-                throw new IllegalStateException("No guidance for removed key " + removedKey);
-        }
     }
 
     /**
@@ -86,10 +75,10 @@ public final class RemovedConfigKeys {
      * @param fileFor resolves a configuration path such as {@code config/chat.yml} to the
      *                operator's own copy of that file
      * @param warn    where to send each warning, normally the module logger's warn method
-     * @param plugin  the module, whose language file gives the warning its text
+     * @param messages the module message catalogue
      */
     public static void warnAboutLeftovers(Function<String, File> fileFor, Consumer<String> warn,
-                                          UltiToolsPlugin plugin) {
+                                          Messages messages) {
         for (Map.Entry<String, Map<String, String>> file : REMOVED.entrySet()) {
             File configFile = fileFor.apply(file.getKey());
             if (configFile == null || !configFile.isFile()) {
@@ -103,12 +92,8 @@ public final class RemovedConfigKeys {
             }
             for (Map.Entry<String, String> key : file.getValue().entrySet()) {
                 if (yaml.contains(key.getKey())) {
-                    // The server path last: it is inserted as written and never re-read for another
-                    // placeholder (the reason text and the key hold none).
-                    warn.accept(plugin.i18n("removed_key_warning")
-                            .replace("{REASON}", reasonFor(key.getKey(), plugin))
-                            .replace("{KEY}", key.getKey())
-                            .replace("{FILE}", configFile.getPath()));
+                    warn.accept(ChatText.log(messages, "chat.removed.key.warning", Arg.string("file", configFile.getPath()),
+                            Arg.string("key", key.getKey()), Arg.text("reason", Text.of(messages.key(key.getValue())))));
                 }
             }
         }
