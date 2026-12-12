@@ -8,6 +8,7 @@ import com.ultikits.plugins.chat.service.EmojiService;
 import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import io.papermc.paper.chat.ChatRenderer;
@@ -47,6 +48,9 @@ public class ChatListener implements Listener {
     @Autowired
     private Messages messages;
 
+    @Autowired
+    private Scheduler scheduler;
+
     public ChatListener(ChatConfig chatConfig, ChannelConfig channelConfig,
                         AntiSpamService antiSpamService, ChannelService channelService,
                         EmojiService emojiService) {
@@ -63,6 +67,18 @@ public class ChatListener implements Listener {
         if (event.isCancelled()) {
             return;
         }
+        // World, player and sound access must finish on the server thread before dispatch continues.
+        if (Bukkit.isPrimaryThread()) {
+            processChat(event);
+        } else {
+            scheduler.global().supply(() -> {
+                processChat(event);
+                return null;
+            }).join();
+        }
+    }
+
+    private void processChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
         String original = PlainTextComponentSerializer.plainText().serialize(event.message());
         String message = original;
@@ -150,7 +166,7 @@ public class ChatListener implements Listener {
     /**
      * Build and apply the chat format string to the event.
      */
-    private record Format(String template, String builtInChannel) {
+    private record Format(String template, String builtInChannel, String world) {
     }
 
     private static final String CHANNEL_DISPLAY_MARKER = "\u0000channel-display\u0000";
@@ -182,15 +198,19 @@ public class ChatListener implements Listener {
         format = format.replace("{displayname}", DISPLAY_NAME_MARKER);
         format = format.replace("{message}", "%2$s");
 
+        format = format.replace("{world}", WORLD_MARKER);
+
         // Translate color codes in format
         format = LegacyConfigText.sectionTemplate(format);
 
         // PlaceholderAPI
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             format = PlaceholderAPI.setPlaceholders(player, format);
+        } else {
+            format = format.replace("%player_world%", WORLD_MARKER);
         }
 
-        return new Format(format, builtInChannel);
+        return new Format(format, builtInChannel, format.contains(WORLD_MARKER) ? player.getWorld().getName() : "");
     }
 
     private void applyChatFormat(Player player, AsyncChatEvent event, Format format, String prepared) {
@@ -201,6 +221,7 @@ public class ChatListener implements Listener {
             String line = FORMAT_SLOTS.matcher(format.template()).replaceAll(slot -> Matcher.quoteReplacement(switch (slot.group()) {
                 case "%1$s" -> SOURCE_NAME_MARKER;
                 case "%2$s" -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
+                case WORLD_MARKER -> format.world();
                 default -> displayName;
             }));
             if (format.builtInChannel() != null) {
@@ -221,10 +242,11 @@ public class ChatListener implements Listener {
      * '&', so no template step changes it, and no operator writes it.
      */
     private static final String DISPLAY_NAME_MARKER = "\u0000displayname\u0000";
+    private static final String WORLD_MARKER = "\u0000world\u0000";
     private static final String SOURCE_NAME_MARKER = "\u0000source-displayname\u0000";
     private static final String MESSAGE_MARKER = "\u0000source-message\u0000";
     private static final String LITERAL_SECTION_MARKER = "\u0000literal-section\u0000";
-    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER);
+    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
     /**

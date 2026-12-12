@@ -187,6 +187,23 @@ class ChatListenerTest {
     }
 
     @Test
+    void rendersSenderWorldWithoutPlaceholderApi(ServerMock server) {
+        var sender = player(server, "Sender");
+        String original = chat.getChatFormat();
+        try {
+            String shipped = new ChatConfig().getChatFormat();
+            for (String format : java.util.List.of(shipped, shipped.replace("{world}", "%player_world%"))) {
+                chat.setChatFormat(format);
+                var event = fire(server, sender, "hello {world}", sender);
+                assertThat(plain(render(event, sender, sender)))
+                        .isEqualTo("[Global] [" + sender.getWorld().getName() + "] Sender: hello {world}");
+            }
+        } finally {
+            chat.setChatFormat(original);
+        }
+    }
+
+    @Test
     @Order(Integer.MAX_VALUE)
     void expandsTheTemplateButNotTheNicknameOrMessageWithPlaceholderApiInstalled(ServerMock server) {
         var sender = player(server, "Sender");
@@ -195,12 +212,12 @@ class ChatListenerTest {
         MockBukkit.createMockPlugin("PlaceholderAPI");
         try (var placeholders = mockStatic(PlaceholderAPI.class)) {
             placeholders.when(() -> PlaceholderAPI.setPlaceholders(eq(sender), anyString()))
-                    .thenAnswer(call -> call.<String>getArgument(1).replace("%x%", "expanded"));
-            chat.setChatFormat("%x% {displayname}: {message}");
+                    .thenAnswer(call -> call.<String>getArgument(1).replace("%x%", "expanded").replace("%player_world%", "custom"));
+            chat.setChatFormat("{world} %player_world% %x% {displayname}: {message}");
             var event = fire(server, sender, "body %x% {message}", sender);
             assertThat(event.isCancelled()).isFalse();
             assertThat(plain(render(event, sender, sender)))
-                    .isEqualTo("[Global] expanded Nick %x% {message}: body %x% {message}");
+                    .isEqualTo("[Global] " + sender.getWorld().getName() + " custom expanded Nick %x% {message}: body %x% {message}");
         } finally {
             chat.setChatFormat(original);
         }
