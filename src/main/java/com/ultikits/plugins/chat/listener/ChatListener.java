@@ -178,9 +178,9 @@ public class ChatListener implements Listener {
         // Replace placeholders. The display name is text the player may control (a nickname), so
         // it holds only a marker until every template step has run, and then goes in as literal
         // text: a "{message}" or a "%placeholder%" in it is shown as written (UltiKits/UltiChat#32).
-        format = format.replace("{player}", SOURCE_NAME_MARKER);
+        format = format.replace("{player}", SOURCE_NAME_MARKER).replace("%1$s", SOURCE_NAME_MARKER);
         format = format.replace("{displayname}", DISPLAY_NAME_MARKER);
-        format = format.replace("{message}", MESSAGE_MARKER);
+        format = format.replace("{message}", MESSAGE_MARKER).replace("%2$s", MESSAGE_MARKER);
 
         // Translate color codes in format
         format = LegacyConfigText.sectionTemplate(format);

@@ -194,8 +194,9 @@ Paper dispatches the legacy event first. A legacy forwarding listener can see me
 UltiChat cancels them; a modern listener that ignores cancelled events does not receive them.
 DiscordSRV requires `UseModernPaperChatEvent: true`; legacy-only forwarding plugins are incompatible.
 
-In global and channel formats, PlaceholderAPI variables can sit directly beside `{player}` or
-`{message}`. For example, `{player}[%player_world%]` shows the sender’s name followed by the
+In global and channel formats, PlaceholderAPI variables can sit directly beside the player
+slot (`{player}` or `%1$s`) or message slot (`{message}` or `%2$s`), even in mixed formats.
+For example, `{player}[%player_world%]` shows the sender’s name followed by the
 world in brackets when the PlaceholderAPI player expansion is installed.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
