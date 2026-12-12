@@ -187,6 +187,41 @@ class ChatListenerTest {
     }
 
     @Test
+    @Order(Integer.MAX_VALUE - 1)
+    void keepsExpansionSlotsLiteralInGlobalFormat(ServerMock server) {
+        String original = chat.getChatFormat();
+        try {
+            chat.setChatFormat("%example_text% {player}: {message}");
+            assertLiteralExpansion(server, "[Global] %1$s / %2$s Sender: hello");
+        } finally {
+            chat.setChatFormat(original);
+        }
+    }
+
+    @Test
+    @Order(Integer.MAX_VALUE - 1)
+    void keepsExpansionSlotsLiteralInChannelFormat(ServerMock server) {
+        var global = channels.getChannels().get("global");
+        try {
+            global.put("format", "%example_text% %1$s: %2$s");
+            assertLiteralExpansion(server, "%1$s / %2$s Sender: hello");
+        } finally {
+            global.remove("format");
+        }
+    }
+
+    private void assertLiteralExpansion(ServerMock server, String expected) {
+        var sender = player(server, "Sender");
+        MockBukkit.createMockPlugin("PlaceholderAPI");
+        try (var placeholders = mockStatic(PlaceholderAPI.class)) {
+            placeholders.when(() -> PlaceholderAPI.setPlaceholders(eq(sender), anyString()))
+                    .thenAnswer(call -> call.<String>getArgument(1).replace("%example_text%", "%1$s / %2$s"));
+            var event = fire(server, sender, "hello", sender);
+            assertThat(plain(render(event, sender, sender))).isEqualTo(expected);
+        }
+    }
+
+    @Test
     @Order(Integer.MAX_VALUE)
     void expandsTheTemplateButNotTheNicknameOrMessageWithPlaceholderApiInstalled(ServerMock server) {
         var sender = player(server, "Sender");

@@ -187,7 +187,11 @@ public class ChatListener implements Listener {
 
         // PlaceholderAPI
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            format = PlaceholderAPI.setPlaceholders(player, format);
+            // Protect configured slots so any percent signs left after expansion are literal (#88).
+            String template = format.replace("%1$s", SOURCE_NAME_MARKER).replace("%2$s", MESSAGE_MARKER);
+            format = PlaceholderAPI.setPlaceholders(player, template)
+                    .replace("%", LITERAL_PERCENT_MARKER)
+                    .replace(SOURCE_NAME_MARKER, "%1$s").replace(MESSAGE_MARKER, "%2$s");
         }
 
         return new Format(format, builtInChannel);
@@ -201,6 +205,7 @@ public class ChatListener implements Listener {
             String line = FORMAT_SLOTS.matcher(format.template()).replaceAll(slot -> Matcher.quoteReplacement(switch (slot.group()) {
                 case "%1$s" -> SOURCE_NAME_MARKER;
                 case "%2$s" -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
+                case LITERAL_PERCENT_MARKER -> "%";
                 default -> displayName;
             }));
             if (format.builtInChannel() != null) {
@@ -224,7 +229,8 @@ public class ChatListener implements Listener {
     private static final String SOURCE_NAME_MARKER = "\u0000source-displayname\u0000";
     private static final String MESSAGE_MARKER = "\u0000source-message\u0000";
     private static final String LITERAL_SECTION_MARKER = "\u0000literal-section\u0000";
-    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER);
+    private static final String LITERAL_PERCENT_MARKER = "\u0000literal-percent\u0000";
+    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER + "|" + LITERAL_PERCENT_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
     /**
