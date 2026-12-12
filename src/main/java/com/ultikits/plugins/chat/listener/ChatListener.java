@@ -197,9 +197,9 @@ public class ChatListener implements Listener {
         // Replace placeholders. The display name is text the player may control (a nickname), so
         // it holds only a marker until every template step has run, and then goes in as literal
         // text: a "{message}" or a "%placeholder%" in it is shown as written (UltiKits/UltiChat#32).
-        format = format.replace("{player}", "%1$s");
+        format = format.replace("{player}", SOURCE_NAME_MARKER).replace("%1$s", SOURCE_NAME_MARKER);
         format = format.replace("{displayname}", DISPLAY_NAME_MARKER);
-        format = format.replace("{message}", "%2$s");
+        format = format.replace("{message}", MESSAGE_MARKER).replace("%2$s", MESSAGE_MARKER);
 
         format = format.replace("{world}", WORLD_MARKER);
 
@@ -212,6 +212,8 @@ public class ChatListener implements Listener {
         } else {
             format = format.replace("%player_world%", WORLD_MARKER);
         }
+        // Introduce positional slots only after PlaceholderAPI has parsed the percent delimiters.
+        format = format.replace(SOURCE_NAME_MARKER, "%1$s").replace(MESSAGE_MARKER, "%2$s");
 
         return new Format(format, builtInChannel, format.contains(WORLD_MARKER) ? player.getWorld().getName() : "");
     }

@@ -196,6 +196,11 @@ Paper dispatches the legacy event first. A legacy forwarding listener can see me
 UltiChat cancels them; a modern listener that ignores cancelled events does not receive them.
 DiscordSRV requires `UseModernPaperChatEvent: true`; legacy-only forwarding plugins are incompatible.
 
+In global and channel formats, PlaceholderAPI variables can sit directly beside the player
+slot (`{player}` or `%1$s`) or message slot (`{message}` or `%2$s`), even in mixed formats.
+For example, `{player}[%player_world%]` shows the sender’s name followed by the
+world in brackets when the PlaceholderAPI player expansion is installed.
+
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
 | ultichat.chat.pipeline | Process an outgoing chat message through anti-spam, emoji substitution, channel-scoped recipient filtering, chat formatting, and `@mention` highlighting, in that fixed order (see section note above). A sender holding `ultichat.spam.bypass` skips the anti-spam slice entirely — `ChatListener#handleAntiSpam` returns before `AntiSpamService#checkSpam` or `#recordMessage` run at all, so cooldown, duplicate-detection, and caps-limit enforcement are all bypassed together, not individually | event | send any chat message as a player | n/a | n/a | player | brief | ChatListener#onChat |
