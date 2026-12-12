@@ -249,32 +249,25 @@ public class ChatListener implements Listener {
     private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
-    /**
-     * Process @mentions in the message. Highlights mentioned names and plays sounds.
-     */
+    private static final Pattern MENTION = Pattern.compile("@([A-Za-z0-9_]+)");
+
     private String processMentions(Player sender, String message) {
-        String result = message;
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            String mention = "@" + online.getName();
-            if (!result.contains(mention)) {
-                continue;
+        Set<String> notified = new HashSet<>();
+        return MENTION.matcher(message).replaceAll(match -> {
+            String name = match.group(1);
+            Player online = Bukkit.getPlayerExact(name);
+            // Bukkit looks up names case-insensitively, but mentions require the original case.
+            if (online == null || !online.getName().equals(name)
+                    || (!chatConfig.isSelfMention() && online.getUniqueId().equals(sender.getUniqueId()))) {
+                return match.group();
             }
 
-            // Self-mention check
-            if (online.getUniqueId().equals(sender.getUniqueId()) && !chatConfig.isSelfMention()) {
-                continue;
+            if (notified.add(name)) {
+                playMentionSound(online);
             }
-
-            // Replace with formatted mention
-            String mentionFormat = chatConfig.getMentionFormat();
-            String formatted = mentionFormat.replace("{player}", online.getName());
-            formatted = LegacyConfigText.sectionTemplate(formatted);
-            result = result.replace(mention, formatted);
-
-            // Play sound to mentioned player
-            playMentionSound(online);
-        }
-        return result;
+            String formatted = chatConfig.getMentionFormat().replace("{player}", name);
+            return Matcher.quoteReplacement(LegacyConfigText.sectionTemplate(formatted));
+        });
     }
 
     /**

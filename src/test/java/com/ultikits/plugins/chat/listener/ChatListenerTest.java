@@ -24,6 +24,8 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -144,6 +146,41 @@ class ChatListenerTest {
         } finally {
             chat.setChatFormat(original);
             chat.setChatFormatEnabled(true);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void mentionsOnlyCompleteNames(boolean shorterFirst, ServerMock server) {
+        var sender = player(server, "Sender");
+        var first = player(server, shorterFirst ? "Ann" : "Anna");
+        var second = player(server, shorterFirst ? "Anna" : "Ann");
+        var ann = shorterFirst ? first : second;
+        var anna = shorterFirst ? second : first;
+        var numbered = player(server, "Ann_2");
+
+        var event = fire(server, sender, "hi @Anna, @Ann_2! @Anna. @Ann_23 @Ann3 @anna", sender);
+        assertThat(ann.getHeardSounds()).isEmpty();
+        assertThat(anna.getHeardSounds()).hasSize(1);
+        assertThat(numbered.getHeardSounds()).hasSize(1);
+        assertThat(LegacyComponentSerializer.legacySection().serialize(event.message()))
+                .isEqualTo("hi §e@Anna§r, §e@Ann_2§r! §e@Anna§r. @Ann_23 @Ann3 @anna");
+    }
+
+    @Test
+    void doesNotRescanMentionFormatting(ServerMock server) {
+        var sender = player(server, "Sender");
+        var ann = player(server, "Ann");
+        var anna = player(server, "Anna");
+        String original = chat.getMentionFormat();
+        try {
+            chat.setMentionFormat("@Anna ${player}");
+            var event = fire(server, sender, "hi @Ann!", sender);
+            assertThat(plain(event.message())).isEqualTo("hi @Anna $Ann!");
+            assertThat(ann.getHeardSounds()).hasSize(1);
+            assertThat(anna.getHeardSounds()).isEmpty();
+        } finally {
+            chat.setMentionFormat(original);
         }
     }
 
