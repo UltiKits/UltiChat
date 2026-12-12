@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockito.MockedStatic;
 
 import java.util.HashSet;
 import java.util.Locale;
@@ -328,10 +329,20 @@ class ChatListenerTest {
         }
     }
 
+    private static PlayerMock placeholderSender(ServerMock server, MockedStatic<PlaceholderAPI> placeholders) {
+        // The mock plugin persists across tests. UltiTools checks registrations during player join.
+        placeholders.when(() -> PlaceholderAPI.isRegistered(anyString())).thenReturn(true);
+        placeholders.when(() -> PlaceholderAPI.setPlaceholders(any(Player.class), anyString()))
+                .thenAnswer(call -> call.getArgument(1));
+        if (server.getPluginManager().getPlugin("PlaceholderAPI") == null) {
+            MockBukkit.createMockPlugin("PlaceholderAPI");
+        }
+        return player(server, "Sender");
+    }
+
     private void assertLiteralExpansion(ServerMock server, String expected) {
-        var sender = player(server, "Sender");
-        MockBukkit.createMockPlugin("PlaceholderAPI");
         try (var placeholders = mockStatic(PlaceholderAPI.class)) {
+            var sender = placeholderSender(server, placeholders);
             placeholders.when(() -> PlaceholderAPI.setPlaceholders(eq(sender), anyString()))
                     .thenAnswer(call -> call.<String>getArgument(1).replace("%example_text%", "%1$s / %2$s")
                             .replace("%example_prefix%", "Sale: "));
@@ -343,11 +354,10 @@ class ChatListenerTest {
     @Test
     @Order(Integer.MAX_VALUE)
     void expandsTheTemplateButNotTheNicknameOrMessageWithPlaceholderApiInstalled(ServerMock server) {
-        var sender = player(server, "Sender");
-        sender.displayName(Component.text("Nick %x% {message}"));
         String original = chat.getChatFormat();
-        MockBukkit.createMockPlugin("PlaceholderAPI");
         try (var placeholders = mockStatic(PlaceholderAPI.class)) {
+            var sender = placeholderSender(server, placeholders);
+            sender.displayName(Component.text("Nick %x% {message}"));
             placeholders.when(() -> PlaceholderAPI.setPlaceholders(eq(sender), anyString()))
                     .thenAnswer(call -> call.<String>getArgument(1).replace("%x%", "expanded").replace("%player_world%", "custom"));
             chat.setChatFormat("{world} %player_world% %x% {displayname}: {message}");
