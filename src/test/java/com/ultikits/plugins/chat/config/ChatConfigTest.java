@@ -42,7 +42,7 @@ class ChatConfigTest {
         @DisplayName("Should have default chat format string")
         void shouldHaveDefaultChatFormat() {
             assertThat(config.getChatFormat())
-                    .isEqualTo("&7[&f%player_world%&7] &f{player}&7: &f{message}");
+                    .isEqualTo("&7[&f{world}&7] &f{player}&7: &f{message}");
         }
     }
 

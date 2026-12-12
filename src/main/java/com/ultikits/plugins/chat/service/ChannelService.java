@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Manages player channel assignments and channel-based recipient filtering.
@@ -36,6 +37,13 @@ public class ChannelService {
      */
     public String getPlayerChannel(UUID playerId) {
         return playerChannels.getOrDefault(playerId, resolveDefaultChannel(config));
+    }
+
+    /** Capture assignments before scheduling without accessing Bukkit players off-thread. */
+    public Function<UUID, String> snapshotChannels() {
+        Map<UUID, String> assignments = new HashMap<>(playerChannels);
+        String fallback = resolveDefaultChannel(config);
+        return id -> assignments.getOrDefault(id, fallback);
     }
 
     /**
@@ -213,7 +221,11 @@ public class ChannelService {
      * @return the filtered set of recipients who should receive the message
      */
     public Set<Player> filterRecipients(Player sender, Set<Player> recipients) {
-        String senderChannel = getPlayerChannel(sender.getUniqueId());
+        return filterRecipients(sender, recipients, getPlayerChannel(sender.getUniqueId()));
+    }
+
+    /** Use the original sending channel even if the sender switched before delivery. */
+    public Set<Player> filterRecipients(Player sender, Set<Player> recipients, String senderChannel) {
         Map<String, Object> def = getChannelDef(senderChannel);
 
         boolean crossWorld = true;
@@ -235,7 +247,7 @@ public class ChannelService {
 
         for (Player recipient : recipients) {
             // Must be in the same channel
-            String recipientChannel = getPlayerChannel(recipient.getUniqueId());
+            String recipientChannel = recipient == sender ? senderChannel : getPlayerChannel(recipient.getUniqueId());
             if (!senderChannel.equals(recipientChannel)) {
                 continue;
             }
