@@ -197,24 +197,27 @@ public class ChatListener implements Listener {
         // Replace placeholders. The display name is text the player may control (a nickname), so
         // it holds only a marker until every template step has run, and then goes in as literal
         // text: a "{message}" or a "%placeholder%" in it is shown as written (UltiKits/UltiChat#32).
-        format = format.replace("{player}", SOURCE_NAME_MARKER).replace("%1$s", SOURCE_NAME_MARKER);
+        format = format.replace("{player}", SOURCE_NAME_MARKER);
         format = format.replace("{displayname}", DISPLAY_NAME_MARKER);
-        format = format.replace("{message}", MESSAGE_MARKER).replace("%2$s", MESSAGE_MARKER);
+        format = format.replace("{message}", MESSAGE_MARKER);
 
         format = format.replace("{world}", WORLD_MARKER);
 
         // Translate color codes in format
         format = LegacyConfigText.sectionTemplate(format);
 
-        // PlaceholderAPI
+        // Consume complete PlaceholderAPI variables so their closing percent cannot start a slot.
+        format = TEMPLATE_TOKENS.matcher(format).replaceAll(token -> switch (token.group()) {
+            case "%1$s" -> SOURCE_NAME_MARKER;
+            case "%2$s" -> MESSAGE_MARKER;
+            default -> Matcher.quoteReplacement(token.group());
+        });
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
             format = PlaceholderAPI.setPlaceholders(player, format);
         } else {
             format = format.replace("%player_world%", WORLD_MARKER);
         }
-        // Introduce positional slots only after PlaceholderAPI has parsed the percent delimiters.
-        format = format.replace(SOURCE_NAME_MARKER, "%1$s").replace(MESSAGE_MARKER, "%2$s");
-
+        // Keep the markers through rendering so expansion output stays literal (#88).
         return new Format(format, builtInChannel, format.contains(WORLD_MARKER) ? player.getWorld().getName() : "");
     }
 
@@ -224,8 +227,7 @@ public class ChatListener implements Listener {
         boolean fromLegacy = processed.equals(legacyLine(prepared));
         event.renderer((source, sourceDisplayName, message, viewer) -> {
             String line = FORMAT_SLOTS.matcher(format.template()).replaceAll(slot -> Matcher.quoteReplacement(switch (slot.group()) {
-                case "%1$s" -> SOURCE_NAME_MARKER;
-                case "%2$s" -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
+                case MESSAGE_MARKER -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
                 case WORLD_MARKER -> format.world();
                 default -> displayName;
             }));
@@ -251,7 +253,8 @@ public class ChatListener implements Listener {
     private static final String SOURCE_NAME_MARKER = "\u0000source-displayname\u0000";
     private static final String MESSAGE_MARKER = "\u0000source-message\u0000";
     private static final String LITERAL_SECTION_MARKER = "\u0000literal-section\u0000";
-    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
+    private static final Pattern TEMPLATE_TOKENS = Pattern.compile("%[12]\\$s|%[^%\\s_]+_[^%]*%");
+    private static final Pattern FORMAT_SLOTS = Pattern.compile(MESSAGE_MARKER + "|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
     private static final Pattern MENTION = Pattern.compile("@([A-Za-z0-9_]+)");
