@@ -3,7 +3,7 @@
 # Chat format
 chat:
   format-enabled: true
-  format: "&7[&f%player_world%&7] &f{player}&7: &f{message}"
+  format: "&7[&f{world}&7] &f{player}&7: &f{message}"
 
 # Join/quit messages
 join-quit:

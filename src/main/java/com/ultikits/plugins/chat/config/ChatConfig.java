@@ -46,7 +46,7 @@ public class ChatConfig extends AbstractConfigEntity {
 
     @NotEmpty
     @ConfigEntry(path = "chat.format", comment = "{chat.config.comment.chat.format}", previousComments = "Chat format (PlaceholderAPI supported) / 聊天格式")
-    private String chatFormat = "&7[&f%player_world%&7] &f{player}&7: &f{message}";
+    private String chatFormat = "&7[&f{world}&7] &f{player}&7: &f{message}";
 
     // Join/quit
     @ConfigEntry(path = "join-quit.join-message-enabled", comment = "{chat.config.comment.join.quit.join.message.enabled}", previousComments = "Enable custom join message / 启用自定义进入消息")

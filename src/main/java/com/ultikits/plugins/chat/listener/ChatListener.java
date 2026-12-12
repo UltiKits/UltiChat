@@ -8,6 +8,7 @@ import com.ultikits.plugins.chat.service.EmojiService;
 import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import io.papermc.paper.chat.ChatRenderer;
@@ -26,6 +27,8 @@ import me.clip.placeholderapi.PlaceholderAPI;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +50,9 @@ public class ChatListener implements Listener {
     @Autowired
     private Messages messages;
 
+    @Autowired
+    private Scheduler scheduler;
+
     public ChatListener(ChatConfig chatConfig, ChannelConfig channelConfig,
                         AntiSpamService antiSpamService, ChannelService channelService,
                         EmojiService emojiService) {
@@ -63,6 +69,19 @@ public class ChatListener implements Listener {
         if (event.isCancelled()) {
             return;
         }
+        // World, player and sound access must finish on the server thread before dispatch continues.
+        if (Bukkit.isPrimaryThread()) {
+            processChat(event, channelConfig.isEnabled() ? channelService::getPlayerChannel : null);
+        } else {
+            var channels = channelConfig.isEnabled() ? channelService.snapshotChannels() : null;
+            scheduler.global().supply(() -> {
+                processChat(event, channels);
+                return null;
+            }).join();
+        }
+    }
+
+    private void processChat(AsyncChatEvent event, Function<UUID, String> channels) {
         Player player = event.getPlayer();
         String original = PlainTextComponentSerializer.plainText().serialize(event.message());
         String message = original;
@@ -78,19 +97,20 @@ public class ChatListener implements Listener {
         }
 
         // 3. Channel recipient filtering
-        if (channelConfig.isEnabled()) {
+        String channel = channels != null ? channels.apply(player.getUniqueId()) : null;
+        if (channel != null) {
             Set<Player> recipients = new HashSet<>();
             for (Audience viewer : event.viewers()) {
                 if (viewer instanceof Player recipient) {
                     recipients.add(recipient);
                 }
             }
-            Set<Player> filtered = channelService.filterRecipients(player, recipients);
+            Set<Player> filtered = channelService.filterRecipients(player, recipients, channel);
             event.viewers().removeIf(viewer -> viewer instanceof Player recipient && !filtered.contains(recipient));
         }
 
         // 4. Chat format
-        Format format = chatConfig.isChatFormatEnabled() ? chatFormat(player) : null;
+        Format format = chatConfig.isChatFormatEnabled() ? chatFormat(player, channel) : null;
 
         // Color codes in message if player has permission
         String section = String.valueOf(LegacyComponentSerializer.SECTION_CHAR);
@@ -150,19 +170,18 @@ public class ChatListener implements Listener {
     /**
      * Build and apply the chat format string to the event.
      */
-    private record Format(String template, String builtInChannel) {
+    private record Format(String template, String builtInChannel, String world) {
     }
 
     private static final String CHANNEL_DISPLAY_MARKER = "\u0000channel-display\u0000";
 
-    private Format chatFormat(Player player) {
+    private Format chatFormat(Player player, String channel) {
         String format = chatConfig.getChatFormat();
         String builtInChannel = null;
 
         // With channels enabled: the channel's own format if it has one ({display} = its display
         // name), otherwise the global format with the display name in front (UltiKits/UltiChat#16).
-        if (channelConfig.isEnabled()) {
-            String channel = channelService.getPlayerChannel(player.getUniqueId());
+        if (channel != null) {
             if (channelService.builtInDisplayKey(channel) != null) {
                 builtInChannel = channel;
             }
@@ -178,23 +197,28 @@ public class ChatListener implements Listener {
         // Replace placeholders. The display name is text the player may control (a nickname), so
         // it holds only a marker until every template step has run, and then goes in as literal
         // text: a "{message}" or a "%placeholder%" in it is shown as written (UltiKits/UltiChat#32).
-        format = format.replace("{player}", "%1$s");
+        format = format.replace("{player}", SOURCE_NAME_MARKER);
         format = format.replace("{displayname}", DISPLAY_NAME_MARKER);
-        format = format.replace("{message}", "%2$s");
+        format = format.replace("{message}", MESSAGE_MARKER);
+
+        format = format.replace("{world}", WORLD_MARKER);
 
         // Translate color codes in format
         format = LegacyConfigText.sectionTemplate(format);
 
-        // PlaceholderAPI
+        // Consume complete PlaceholderAPI variables so their closing percent cannot start a slot.
+        format = TEMPLATE_TOKENS.matcher(format).replaceAll(token -> switch (token.group()) {
+            case "%1$s" -> SOURCE_NAME_MARKER;
+            case "%2$s" -> MESSAGE_MARKER;
+            default -> Matcher.quoteReplacement(token.group());
+        });
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
-            // Protect configured slots so any percent signs left after expansion are literal (#88).
-            String template = format.replace("%1$s", SOURCE_NAME_MARKER).replace("%2$s", MESSAGE_MARKER);
-            format = PlaceholderAPI.setPlaceholders(player, template)
-                    .replace("%", LITERAL_PERCENT_MARKER)
-                    .replace(SOURCE_NAME_MARKER, "%1$s").replace(MESSAGE_MARKER, "%2$s");
+            format = PlaceholderAPI.setPlaceholders(player, format);
+        } else {
+            format = format.replace("%player_world%", WORLD_MARKER);
         }
-
-        return new Format(format, builtInChannel);
+        // Keep the markers through rendering so expansion output stays literal (#88).
+        return new Format(format, builtInChannel, format.contains(WORLD_MARKER) ? player.getWorld().getName() : "");
     }
 
     private void applyChatFormat(Player player, AsyncChatEvent event, Format format, String prepared) {
@@ -203,9 +227,8 @@ public class ChatListener implements Listener {
         boolean fromLegacy = processed.equals(legacyLine(prepared));
         event.renderer((source, sourceDisplayName, message, viewer) -> {
             String line = FORMAT_SLOTS.matcher(format.template()).replaceAll(slot -> Matcher.quoteReplacement(switch (slot.group()) {
-                case "%1$s" -> SOURCE_NAME_MARKER;
-                case "%2$s" -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
-                case LITERAL_PERCENT_MARKER -> "%";
+                case MESSAGE_MARKER -> fromLegacy && message == processed ? prepared : MESSAGE_MARKER;
+                case WORLD_MARKER -> format.world();
                 default -> displayName;
             }));
             if (format.builtInChannel() != null) {
@@ -226,39 +249,33 @@ public class ChatListener implements Listener {
      * '&', so no template step changes it, and no operator writes it.
      */
     private static final String DISPLAY_NAME_MARKER = "\u0000displayname\u0000";
+    private static final String WORLD_MARKER = "\u0000world\u0000";
     private static final String SOURCE_NAME_MARKER = "\u0000source-displayname\u0000";
     private static final String MESSAGE_MARKER = "\u0000source-message\u0000";
     private static final String LITERAL_SECTION_MARKER = "\u0000literal-section\u0000";
-    private static final String LITERAL_PERCENT_MARKER = "\u0000literal-percent\u0000";
-    private static final Pattern FORMAT_SLOTS = Pattern.compile("%[12]\\$s|" + DISPLAY_NAME_MARKER + "|" + LITERAL_PERCENT_MARKER);
+    private static final Pattern TEMPLATE_TOKENS = Pattern.compile("%[12]\\$s|%[^%\\s_]+_[^%]*%");
+    private static final Pattern FORMAT_SLOTS = Pattern.compile(MESSAGE_MARKER + "|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
-    /**
-     * Process @mentions in the message. Highlights mentioned names and plays sounds.
-     */
+    private static final Pattern MENTION = Pattern.compile("@([A-Za-z0-9_]+)");
+
     private String processMentions(Player sender, String message) {
-        String result = message;
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            String mention = "@" + online.getName();
-            if (!result.contains(mention)) {
-                continue;
+        Set<String> notified = new HashSet<>();
+        return MENTION.matcher(message).replaceAll(match -> {
+            String name = match.group(1);
+            Player online = Bukkit.getPlayerExact(name);
+            // Bukkit looks up names case-insensitively, but mentions require the original case.
+            if (online == null || !online.getName().equals(name)
+                    || (!chatConfig.isSelfMention() && online.getUniqueId().equals(sender.getUniqueId()))) {
+                return match.group();
             }
 
-            // Self-mention check
-            if (online.getUniqueId().equals(sender.getUniqueId()) && !chatConfig.isSelfMention()) {
-                continue;
+            if (notified.add(name)) {
+                playMentionSound(online);
             }
-
-            // Replace with formatted mention
-            String mentionFormat = chatConfig.getMentionFormat();
-            String formatted = mentionFormat.replace("{player}", online.getName());
-            formatted = LegacyConfigText.sectionTemplate(formatted);
-            result = result.replace(mention, formatted);
-
-            // Play sound to mentioned player
-            playMentionSound(online);
-        }
-        return result;
+            String formatted = chatConfig.getMentionFormat().replace("{player}", name);
+            return Matcher.quoteReplacement(LegacyConfigText.sectionTemplate(formatted));
+        });
     }
 
     /**
