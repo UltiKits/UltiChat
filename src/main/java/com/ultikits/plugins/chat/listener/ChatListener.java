@@ -27,6 +27,8 @@ import me.clip.placeholderapi.PlaceholderAPI;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -69,16 +71,17 @@ public class ChatListener implements Listener {
         }
         // World, player and sound access must finish on the server thread before dispatch continues.
         if (Bukkit.isPrimaryThread()) {
-            processChat(event);
+            processChat(event, channelConfig.isEnabled() ? channelService::getPlayerChannel : null);
         } else {
+            var channels = channelConfig.isEnabled() ? channelService.snapshotChannels() : null;
             scheduler.global().supply(() -> {
-                processChat(event);
+                processChat(event, channels);
                 return null;
             }).join();
         }
     }
 
-    private void processChat(AsyncChatEvent event) {
+    private void processChat(AsyncChatEvent event, Function<UUID, String> channels) {
         Player player = event.getPlayer();
         String original = PlainTextComponentSerializer.plainText().serialize(event.message());
         String message = original;
@@ -94,19 +97,20 @@ public class ChatListener implements Listener {
         }
 
         // 3. Channel recipient filtering
-        if (channelConfig.isEnabled()) {
+        String channel = channels != null ? channels.apply(player.getUniqueId()) : null;
+        if (channel != null) {
             Set<Player> recipients = new HashSet<>();
             for (Audience viewer : event.viewers()) {
                 if (viewer instanceof Player recipient) {
                     recipients.add(recipient);
                 }
             }
-            Set<Player> filtered = channelService.filterRecipients(player, recipients);
+            Set<Player> filtered = channelService.filterRecipients(player, recipients, channel);
             event.viewers().removeIf(viewer -> viewer instanceof Player recipient && !filtered.contains(recipient));
         }
 
         // 4. Chat format
-        Format format = chatConfig.isChatFormatEnabled() ? chatFormat(player) : null;
+        Format format = chatConfig.isChatFormatEnabled() ? chatFormat(player, channel) : null;
 
         // Color codes in message if player has permission
         String section = String.valueOf(LegacyComponentSerializer.SECTION_CHAR);
@@ -171,14 +175,13 @@ public class ChatListener implements Listener {
 
     private static final String CHANNEL_DISPLAY_MARKER = "\u0000channel-display\u0000";
 
-    private Format chatFormat(Player player) {
+    private Format chatFormat(Player player, String channel) {
         String format = chatConfig.getChatFormat();
         String builtInChannel = null;
 
         // With channels enabled: the channel's own format if it has one ({display} = its display
         // name), otherwise the global format with the display name in front (UltiKits/UltiChat#16).
-        if (channelConfig.isEnabled()) {
-            String channel = channelService.getPlayerChannel(player.getUniqueId());
+        if (channel != null) {
             if (channelService.builtInDisplayKey(channel) != null) {
                 builtInChannel = channel;
             }

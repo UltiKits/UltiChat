@@ -4,7 +4,10 @@ import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.service.ChannelService;
+import com.ultikits.plugins.chat.utils.ChatTestHelper;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
@@ -34,11 +37,17 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @UltiToolsTest(value = UltiChat.class, config = {
@@ -106,6 +115,49 @@ class ChatListenerTest {
         } finally {
             channels.setEnabled(enabled);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void queuedChatKeepsItsOriginalChannel(boolean quit, ServerMock server) throws Exception {
+        var sender = player(server, "Sender");
+        var staff = player(server, "Anna");
+        var global = player(server, "Ann");
+        channelService.setPlayerChannel(sender.getUniqueId(), "staff");
+        channelService.setPlayerChannel(staff.getUniqueId(), "staff");
+        var component = Component.text("staff notes");
+        var event = new AsyncChatEvent(true, sender, new HashSet<>(Set.of(sender, staff, global)),
+                ChatRenderer.defaultRenderer(), component, component, SignedMessage.system("staff notes", component));
+
+        var scheduler = mock(Scheduler.class);
+        var context = mock(TaskContext.class);
+        when(scheduler.global()).thenReturn(context);
+        var queued = new CompletableFuture<Supplier<Object>>();
+        var done = new CompletableFuture<Object>();
+        when(context.supply(any())).thenAnswer(call -> {
+            queued.complete(call.getArgument(0));
+            return done;
+        });
+        var listener = new ChatListener(chat, channels, null, channelService, null);
+        ChatTestHelper.setField(listener, "scheduler", scheduler);
+        grant(server, sender, "ultichat.spam.bypass", true);
+        grant(server, sender, "ultichat.emoji", false);
+
+        var dispatch = CompletableFuture.runAsync(() -> listener.onChat(event));
+        try {
+            var task = queued.get(5, TimeUnit.SECONDS);
+            if (quit) {
+                channelService.removePlayer(sender.getUniqueId());
+            } else {
+                channelService.setPlayerChannel(sender.getUniqueId(), "global");
+            }
+            done.complete(task.get());
+        } finally {
+            done.cancel(false);
+        }
+        dispatch.get(5, TimeUnit.SECONDS);
+        assertThat(event.viewers()).containsExactlyInAnyOrder(sender, staff);
+        assertThat(plain(render(event, sender, staff))).isEqualTo("[Staff] Sender: staff notes");
     }
 
     @Test

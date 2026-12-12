@@ -190,6 +190,8 @@ sound (if enabled). Each sub-behaviour's own config toggle is catalogued at key 
 convention, and its own config-per-file checklist row (`ultichat.config.chat-yml`) is what actually
 exercises each toggle independently.
 
+Queued chat uses the sender’s channel at enqueue time for both recipient filtering and the channel label, even if the sender switches channels or leaves before delivery.
+
 Paper dispatches the legacy event first. A legacy forwarding listener can see messages before
 UltiChat cancels them; a modern listener that ignores cancelled events does not receive them.
 DiscordSRV requires `UseModernPaperChatEvent: true`; legacy-only forwarding plugins are incompatible.
