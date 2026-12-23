@@ -11,9 +11,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The minimum framework version rises to UltiTools-API 7.8.0 (`api-version: 780`), up from 7.1.0 in
   3.0.0. Upgrade UltiTools before replacing this module's JAR; an older framework refuses to load it.
-  No configuration or message change is needed.
+  No message change is needed, and no configuration change except in the case below.
+- If `config/autoreply.yml` holds its rules on one line, such as `rules: {one: {keyword: hi, ...}}`,
+  `/uchat autoreply add` and `setkeyword` still refuse to save. UltiTools-API 7.1.0 left the file like
+  this when a rule was added after every rule had been removed. Back up the file, put each rule name and
+  each of its settings on its own indented line under `rules:`, then run `/uchat reload`.
 - 最低框架版本由 3.0.0 的 7.1.0 提高到 UltiTools-API 7.8.0（`api-version: 780`）。
-  更换模块 JAR 前请先升级 UltiTools，更旧的框架会拒绝加载本模块。配置与文案无需改动。
+  更换模块 JAR 前请先升级 UltiTools，更旧的框架会拒绝加载本模块。文案无需改动；除下述情况外，配置也无需改动。
+- 如果 `config/autoreply.yml` 的规则写在一行里，例如 `rules: {one: {keyword: hi, ...}}`，
+  `/uchat autoreply add` 和 `setkeyword` 仍会拒绝保存。在 UltiTools-API 7.1.0 上删空所有规则后再添加一条，
+  就会留下这种写法。请先备份文件，把每个规则名及其每项设置在 `rules:` 下各写成一个缩进行，再执行 `/uchat reload`。
 
 ## [3.0.0] - 2026-12-07
 
