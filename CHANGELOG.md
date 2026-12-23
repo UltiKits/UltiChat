@@ -5,7 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.0] - 2026-12-24
 
 ### Changed
 
@@ -21,6 +21,29 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 如果 `config/autoreply.yml` 的规则写在一行里，例如 `rules: {one: {keyword: hi, ...}}`，
   `/uchat autoreply add` 和 `setkeyword` 仍会拒绝保存。在 UltiTools-API 7.1.0 上删空所有规则后再添加一条，
   就会留下这种写法。请先备份文件，把每个规则名及其每项设置在 `rules:` 下各写成一个缩进行，再执行 `/uchat reload`。
+- `chat.format` and channel formats accept `{world}`, the sender's world, which needs no PlaceholderAPI. New
+  installations use it in place of `%player_world%`. Your existing `config/chat.yml` is not changed.
+- `chat.format` 和频道格式新增 `{world}`，表示发送者所在世界，无需 PlaceholderAPI。新安装的默认格式用它代替
+  `%player_world%`。已有的 `config/chat.yml` 不会改动。
+- An @mention now has to be the complete name of an online player. With Bob online, `@Bobby` no longer highlights
+  part of the word or plays a sound for Bob. A name counts as complete when no letter A–Z or a–z, digit or underscore
+  follows it. Names with other characters, such as `.Steve`, can still be mentioned.
+- @提及现在必须是在线玩家的完整名字。Bob 在线时，`@Bobby` 不再高亮其中一部分，也不再给 Bob 播放提示音。
+  名字后面没有紧跟英文字母、数字或下划线时，才算完整。含有其他字符的名字（例如 `.Steve`）仍然可以提及。
+
+### Fixed
+
+- Without PlaceholderAPI, `%player_world%` in a chat format now shows the sender's world. 3.0.0 showed the
+  placeholder itself, also in the shipped format.
+- 未安装 PlaceholderAPI 时，聊天格式中的 `%player_world%` 现在会显示发送者所在世界。3.0.0 会原样显示这个占位符，
+  出厂格式也是如此。
+- PlaceholderAPI placeholders placed after `{player}` or `{message}`, as in
+  `{player}[%player_world%]: {message}`, are now filled in instead of being shown as written.
+- 写在 `{player}` 或 `{message}` 之后的 PlaceholderAPI 占位符（例如 `{player}[%player_world%]: {message}`）现在会
+  正常替换，不再原样显示。
+- Text such as `%1$s` or `%2$s` returned by a PlaceholderAPI expansion is shown as written. It used to be replaced
+  with the sender's name or message.
+- PlaceholderAPI 扩展返回的 `%1$s`、`%2$s` 等文字现在按原样显示，不再被替换成发送者名字或消息内容。
 
 ## [3.0.0] - 2026-12-07
 
