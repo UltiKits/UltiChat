@@ -220,6 +220,42 @@ class ChatListenerTest {
                 .isEqualTo("hi §e@Anna§r, §e@Ann_2§r! §e@Anna§r. @Ann_23 @Ann3 @anna");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {".Steve", "*Steve", "Steve*", "St.eve", "$1\\E", "史蒂夫"})
+    void mentionsTheRealNameWhateverCharactersItHas(String name, ServerMock server) {
+        var sender = player(server, "Sender");
+        var plainSteve = player(server, "Steve");
+        var special = player(server, name);
+
+        var event = fire(server, sender, "hi @" + name + ", @" + name + "! @" + name + "_2 @Steve.", sender);
+        assertThat(LegacyComponentSerializer.legacySection().serialize(event.message()))
+                .startsWith("hi §e@" + name + "§r, §e@" + name + "§r! ")
+                .endsWith("_2 §e@Steve§r.");
+        assertThat(special.getHeardSounds()).hasSize(1);
+        assertThat(plainSteve.getHeardSounds()).hasSize(1);
+    }
+
+    @Test
+    void aPrefixedNameAndThePlainNameAreDifferentPlayers(ServerMock server) {
+        var sender = player(server, "Sender");
+        var plainSteve = player(server, "Steve");
+        var prefixed = player(server, ".Steve");
+
+        var event = fire(server, sender, "@.Steve. @.Steve_2 @.steve @", sender);
+        assertThat(LegacyComponentSerializer.legacySection().serialize(event.message()))
+                .isEqualTo("§e@.Steve§r. @.Steve_2 @.steve @");
+        assertThat(prefixed.getHeardSounds()).hasSize(1);
+        assertThat(plainSteve.getHeardSounds()).isEmpty();
+    }
+
+    @Test
+    void anIgnoredSelfMentionStaysLiteral(ServerMock server) {
+        var sender = player(server, "$1\\E");
+        var event = fire(server, sender, "hi @$1\\E!", sender);
+        assertThat(plain(event.message())).isEqualTo("hi @$1\\E!");
+        assertThat(sender.getHeardSounds()).isEmpty();
+    }
+
     @Test
     void doesNotRescanMentionFormatting(ServerMock server) {
         var sender = player(server, "Sender");
