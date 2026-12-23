@@ -25,12 +25,16 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import me.clip.placeholderapi.PlaceholderAPI;
 
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Main chat event listener that integrates anti-spam, emoji, channel, format, and mention features.
@@ -257,17 +261,23 @@ public class ChatListener implements Listener {
     private static final Pattern FORMAT_SLOTS = Pattern.compile(MESSAGE_MARKER + "|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);
 
-    private static final Pattern MENTION = Pattern.compile("@([A-Za-z0-9_]+)");
-
     private String processMentions(Player sender, String message) {
+        Map<String, Player> players = new HashMap<>();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            players.put(online.getName(), online);
+        }
+        if (players.isEmpty() || !message.contains("@")) {
+            return message;
+        }
+        // Real names can hold any character, such as the prefix a Bedrock bridge adds; the longest one wins.
+        String names = players.keySet().stream().sorted(Comparator.comparingInt(String::length).reversed())
+                .map(Pattern::quote).collect(Collectors.joining("|"));
         Set<String> notified = new HashSet<>();
-        return MENTION.matcher(message).replaceAll(match -> {
+        return Pattern.compile("@(" + names + ")(?![A-Za-z0-9_])").matcher(message).replaceAll(match -> {
             String name = match.group(1);
-            Player online = Bukkit.getPlayerExact(name);
-            // Bukkit looks up names case-insensitively, but mentions require the original case.
-            if (online == null || !online.getName().equals(name)
-                    || (!chatConfig.isSelfMention() && online.getUniqueId().equals(sender.getUniqueId()))) {
-                return match.group();
+            Player online = players.get(name);
+            if (!chatConfig.isSelfMention() && online.getUniqueId().equals(sender.getUniqueId())) {
+                return Matcher.quoteReplacement(match.group());
             }
 
             if (notified.add(name)) {
