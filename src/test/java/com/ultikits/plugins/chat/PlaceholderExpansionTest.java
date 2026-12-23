@@ -3,6 +3,7 @@ package com.ultikits.plugins.chat;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.context.BeanRegistry;
 import com.ultikits.ultitools.context.SimpleContainer;
 import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.PlaceholderAPIPlugin;
@@ -178,12 +179,12 @@ class PlaceholderExpansionTest {
         unload.setAccessible(true);
         doCallRealMethod().when(module).onReload();
         unload.invoke(doCallRealMethod().when(module));
-        SimpleContainer context = mock(SimpleContainer.class);
+        BeanRegistry registry = mock(BeanRegistry.class);
         ChannelConfig config = new ChannelConfig();
         ChannelService service = mock(ChannelService.class);
-        when(module.getContext()).thenReturn(context);
+        when(module.getBeanRegistry()).thenReturn(registry);
         when(module.getConfig(ChannelConfig.class)).thenReturn(config);
-        when(context.getBean(ChannelService.class)).thenReturn(service);
+        when(registry.getBean(ChannelService.class)).thenReturn(service);
         PluginManager plugins = mock(PluginManager.class);
         when(plugins.isPluginEnabled("PlaceholderAPI")).thenReturn(true);
         PlaceholderAPIPlugin papi = mock(PlaceholderAPIPlugin.class);
@@ -215,7 +216,7 @@ class PlaceholderExpansionTest {
         UltiChat module = mock(UltiChat.class);
         when(module.getLogger()).thenReturn(mock(com.ultikits.ultitools.interfaces.impl.logger.PluginLogger.class));
         when(module.registerSelf()).thenCallRealMethod();
-        when(module.getContext()).thenReturn(mock(SimpleContainer.class));
+        when(module.getBeanRegistry()).thenReturn(mock(BeanRegistry.class));
         PluginManager plugins = mock(PluginManager.class);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
              MockedStatic<PlaceholderAPIPlugin> api = mockStatic(PlaceholderAPIPlugin.class)) {

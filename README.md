@@ -1,12 +1,12 @@
 # UltiChat
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
 智能聊天管理模块 / Smart Chat Management Module
 
-需要 UltiTools-API 7.1.0 或更高版本；如使用 PlaceholderAPI，请安装 2.12.3 或更高版本。
+需要 UltiTools-API 7.8.0 或更高版本；如使用 PlaceholderAPI，请安装 2.12.3 或更高版本。
 
-Requires UltiTools-API 7.1.0 or later (`api-version: 710`). Optional PlaceholderAPI integration requires version 2.12.3 or later.
+Requires UltiTools-API 7.8.0 or later (`api-version: 780`). Optional PlaceholderAPI integration requires version 2.12.3 or later.
 
 从 UltiEssentials 提取的独立聊天功能模块，提供自动回复、聊天格式、公告广播、频道系统等 8 大功能。
 

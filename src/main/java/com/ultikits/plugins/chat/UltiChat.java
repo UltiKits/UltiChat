@@ -53,9 +53,9 @@ public class UltiChat extends UltiToolsPlugin {
     }
 
     private void registerPlaceholders() {
-        if (getContext() != null && Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+        if (getBeanRegistry() != null && Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             placeholderCleanup = com.ultikits.plugins.placeholder.chat.UltiChatExpansion.register(
-                    this, getConfig(ChannelConfig.class), getContext().getBean(ChannelService.class));
+                    this, getConfig(ChannelConfig.class), getBeanRegistry().getBean(ChannelService.class));
             if (placeholderCleanup == null) {
                 getLogger().warn(ChatText.log(messages, "chat.log.placeholder.registration.failed"));
             }
@@ -65,8 +65,8 @@ public class UltiChat extends UltiToolsPlugin {
     /** Releases the owned expansion; config reloads deliberately keep the same live registration. */
     @Override
     protected void onUnregister() {
-        if (getContext() != null) {
-            AnnouncementService announcements = getContext().getBean(AnnouncementService.class);
+        if (getBeanRegistry() != null) {
+            AnnouncementService announcements = getBeanRegistry().getBean(AnnouncementService.class);
             if (announcements != null) {
                 announcements.hideActiveBossBars();
             }
@@ -104,10 +104,10 @@ public class UltiChat extends UltiToolsPlugin {
 
     /** Publishes effective settings in memory only; never saves an operator configuration file. */
     private void refreshAntiSpamSettings() {
-        if (getContext() == null) {
+        if (getBeanRegistry() == null) {
             return;
         }
-        AntiSpamService service = getContext().getBean(AntiSpamService.class);
+        AntiSpamService service = getBeanRegistry().getBean(AntiSpamService.class);
         if (service != null) {
             service.refreshAutoMuteSettings();
         }
@@ -155,10 +155,10 @@ public class UltiChat extends UltiToolsPlugin {
      */
     private void moveFromRemovedChannels() {
         ChannelConfig channels = getConfig(ChannelConfig.class);
-        if (channels == null || !channels.isEnabled() || getContext() == null) {
+        if (channels == null || !channels.isEnabled() || getBeanRegistry() == null) {
             return;
         }
-        ChannelService service = getContext().getBean(ChannelService.class);
+        ChannelService service = getBeanRegistry().getBean(ChannelService.class);
         if (service != null) {
             service.moveFromRemovedChannels();
         }
