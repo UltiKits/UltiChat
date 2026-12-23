@@ -211,7 +211,7 @@ invalid entries. For these unusual file shapes, edit `config/autoreply.yml` your
 mvn clean package
 ```
 
-JAR 文件: `target/UltiChat-1.0.0.jar`
+JAR 文件: `target/UltiChat-<version>.jar`
 
 ## 测试 / Testing
 
