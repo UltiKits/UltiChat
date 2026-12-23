@@ -107,6 +107,9 @@ channels:
       cross-world: false
 ```
 
+`chat.format` 和频道格式可用 `{player}`、`{displayname}`、`{message}` 和 `{world}`（发送者所在世界）；`{world}` 无需 PlaceholderAPI。
+`chat.format` and channel formats accept `{player}`, `{displayname}`, `{message}` and `{world}` (the sender's world); `{world}` needs no PlaceholderAPI.
+
 ## 权限 / Permissions
 
 | 权限 | 说明 |
