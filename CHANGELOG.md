@@ -26,10 +26,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `chat.format` 和频道格式新增 `{world}`，表示发送者所在世界，无需 PlaceholderAPI。新安装的默认格式用它代替
   `%player_world%`。已有的 `config/chat.yml` 不会改动。
 - An @mention now has to be the complete name of an online player. With Bob online, `@Bobby` no longer highlights
-  part of the word or plays a sound for Bob. Each mentioned player hears at most one sound per message. Upper and
-  lower case must still match.
-- @提及现在必须是在线玩家的完整名字。Bob 在线时，`@Bobby` 不再高亮其中一部分，也不再给 Bob 播放提示音。每条消息中
-  每名被提及的玩家最多听到一次提示音。大小写仍须一致。
+  part of the word or plays a sound for Bob. A name counts as complete when no letter A–Z or a–z, digit or underscore
+  follows it. Names with other characters, such as `.Steve`, can still be mentioned.
+- @提及现在必须是在线玩家的完整名字。Bob 在线时，`@Bobby` 不再高亮其中一部分，也不再给 Bob 播放提示音。
+  名字后面没有紧跟英文字母、数字或下划线时，才算完整。含有其他字符的名字（例如 `.Steve`）仍然可以提及。
 
 ### Fixed
 
