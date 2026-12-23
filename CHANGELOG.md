@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- The minimum framework version rises to UltiTools-API 7.8.0 (`api-version: 780`), up from 7.1.0 in
+  3.0.0. Upgrade UltiTools before replacing this module's JAR; an older framework refuses to load it.
+  No configuration or message change is needed.
+- 最低框架版本由 3.0.0 的 7.1.0 提高到 UltiTools-API 7.8.0（`api-version: 780`）。
+  更换模块 JAR 前请先升级 UltiTools，更旧的框架会拒绝加载本模块。配置与文案无需改动。
+
 ## [3.0.0] - 2026-12-07
 
 ### Changed

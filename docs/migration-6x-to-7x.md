@@ -1,6 +1,6 @@
-# Migrating UltiChat from UltiTools 6.x to 7.1
+# Migrating UltiChat from UltiTools 6.x to 7.x
 
-Back up the module JAR and its configuration before upgrading. Upgrade to Paper 26.3, Java 25 and UltiTools-API 7.1.0 or later, then replace the module JAR and restart. Optional PlaceholderAPI integration requires 2.12.3 or later. Existing operator configuration still accepts `&` colour codes; it is not MiniMessage.
+Back up the module JAR and its configuration before upgrading. Upgrade to Paper 26.3, Java 25 and UltiTools-API 7.8.0 or later, then replace the module JAR and restart. Optional PlaceholderAPI integration requires 2.12.3 or later. Existing operator configuration still accepts `&` colour codes; it is not MiniMessage.
 
 Custom values in `lang/en.json` and `lang/zh.json` are not imported. Copy each modified message to `plugins/UltiTools/pluginConfig/UltiTools-Chat/messages/<locale>.yml` using the dotted key below, translate colour codes to MiniMessage and use the corresponding named tags from the bundled catalogue. Apply edits with `/ul reload UltiTools-Chat`. Use `/ul reload` for changes to the framework language settings.
 
