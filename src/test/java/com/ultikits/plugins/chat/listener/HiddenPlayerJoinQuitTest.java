@@ -7,6 +7,8 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.title.Title;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -23,6 +25,7 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "join-quit.first-join-message", value = "'First {player}'")
 })
 class HiddenPlayerJoinQuitTest {
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static final Component VANILLA = Component.text("vanilla");
     private static final Component FIRST_JOIN = LegacyConfigText.text("First Joining");
 
@@ -93,13 +97,79 @@ class HiddenPlayerJoinQuitTest {
         assertThat(received(watcher)).containsExactly(FIRST_JOIN);
     }
 
-    private PlayerMock joining(ServerMock server, boolean playedBefore) {
-        var player = new PlayerMock(server, "Joining") {
-            @Override
-            public boolean hasPlayedBefore() {
-                return playedBefore;
-            }
-        };
+    @ParameterizedTest
+    @EnumSource(value = EventPriority.class, names = "MONITOR", mode = EnumSource.Mode.EXCLUDE)
+    void everyWelcomeTextCountsOnlyThePlayersTheJoiningPlayerSees(EventPriority hiddenAt, ServerMock server) {
+        welcomeCounting();
+        server.addPlayer("Watcher");
+        var hidden = server.addPlayer("Hidden");
+        var joining = joining(server, true);
+        int online = server.getOnlinePlayers().size();
+        on(server, PlayerJoinEvent.class, hiddenAt, event -> event.getPlayer()
+                .hidePlayer(server.getPluginManager().getPlugin("UltiTools"), hidden));
+
+        join(server, joining);
+        assertThat(received(joining)).containsExactly(
+                Component.text("first Joining"), Component.text("online " + (online - 1)));
+        assertThat(joining.title).isEqualTo("title " + (online - 1));
+        assertThat(joining.subtitle).isEqualTo("subtitle " + (online - 1));
+
+        config.setWelcomeLines(new ChatConfig().getWelcomeLines());
+        joining.setLocale(Locale.ENGLISH);
+        join(server, joining);
+        var builtIn = received(joining).stream().map(PLAIN::serialize).toList();
+        assertThat(builtIn).hasSize(4);
+        assertThat(builtIn.get(1)).isEqualTo("Welcome, Joining!");
+        assertThat(builtIn.get(2)).isEqualTo("Online: " + (online - 1) + "/" + server.getMaxPlayers());
+        assertThat(builtIn.get(3)).isEqualTo(builtIn.get(0));
+    }
+
+    @Test
+    void aJoiningPlayerWhoSeesTheHiddenPlayerCountsThem(ServerMock server) {
+        welcomeCounting();
+        var hidden = server.addPlayer("Hidden");
+        var other = server.addPlayer("Watcher");
+        var joining = joining(server, true);
+        other.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), hidden);
+
+        join(server, joining);
+        assertThat(received(joining)).contains(Component.text("online " + server.getOnlinePlayers().size()));
+    }
+
+    @Test
+    void aPlayerWhoSeesNobodyElseCountsAsOne(ServerMock server) {
+        welcomeCounting();
+        server.addPlayer("Hidden");
+        var joining = joining(server, true);
+        on(server, PlayerJoinEvent.class, EventPriority.HIGHEST, event -> server.getOnlinePlayers().stream()
+                .filter(online -> online != joining)
+                .forEach(online -> joining.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), online)));
+
+        join(server, joining);
+        assertThat(received(joining)).contains(Component.text("online 1"));
+        assertThat(joining.title).isEqualTo("title 1");
+    }
+
+    @Test
+    void welcomeLinesComeBeforeTheFirstJoinBroadcast(ServerMock server) {
+        welcomeCounting();
+        var joining = joining(server, false);
+
+        join(server, joining);
+        assertThat(received(joining)).containsExactly(Component.text("first Joining"),
+                Component.text("online " + server.getOnlinePlayers().size()), FIRST_JOIN);
+    }
+
+    private void welcomeCounting() {
+        config.setWelcomeEnabled(true);
+        config.setTitleEnabled(true);
+        config.setWelcomeLines(List.of("first {player}", "online %online_players%"));
+        config.setTitleMain("title %online_players%");
+        config.setTitleSub("subtitle %online_players%");
+    }
+
+    private JoiningPlayer joining(ServerMock server, boolean playedBefore) {
+        var player = new JoiningPlayer(server, playedBefore);
         server.addPlayer(player);
         server.getOnlinePlayers().forEach(HiddenPlayerJoinQuitTest::received);
         return player;
@@ -129,5 +199,27 @@ class HiddenPlayerJoinQuitTest {
             messages.add(next);
         }
         return messages;
+    }
+
+    private static final class JoiningPlayer extends PlayerMock {
+        private final boolean playedBefore;
+        private String title;
+        private String subtitle;
+
+        private JoiningPlayer(ServerMock server, boolean playedBefore) {
+            super(server, "Joining");
+            this.playedBefore = playedBefore;
+        }
+
+        @Override
+        public boolean hasPlayedBefore() {
+            return playedBefore;
+        }
+
+        @Override
+        public void showTitle(Title shown) {
+            title = PLAIN.serialize(shown.title());
+            subtitle = PLAIN.serialize(shown.subtitle());
+        }
     }
 }
