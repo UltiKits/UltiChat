@@ -39,8 +39,8 @@ public class JoinQuitListener implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
-        // Custom join message
-        if (config.isJoinMessageEnabled()) {
+        // Custom join message, unless another plugin has cleared it (UltiKits/UltiChat#98)
+        if (config.isJoinMessageEnabled() && event.joinMessage() != null) {
             event.joinMessage(config.hasBuiltInJoinMessage()
                     ? sharedPlayerText("chat.defaults.join", player)
                     : colorize(parsePlaceholders(player, config.getJoinMessageFormat())));
@@ -55,9 +55,17 @@ public class JoinQuitListener implements Listener {
         if (config.isTitleEnabled()) {
             sendWelcomeTitle(player);
         }
+    }
 
-        // First join broadcast
-        if (!player.hasPlayedBefore()) {
+    /**
+     * Sends the first-join broadcast once every other plugin has had its say on the join message: a
+     * cleared one means the player joins unannounced (UltiKits/UltiChat#98). The server sends the join
+     * message itself after the event, so the broadcast still comes before it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void afterPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        if (event.joinMessage() != null && !player.hasPlayedBefore()) {
             String firstJoinMsg = config.getFirstJoinMessage();
             if (config.hasBuiltInFirstJoinMessage()) {
                 Bukkit.broadcast(sharedPlayerText("chat.defaults.first.join", player));
@@ -70,7 +78,7 @@ public class JoinQuitListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        if (!config.isQuitMessageEnabled()) {
+        if (!config.isQuitMessageEnabled() || event.quitMessage() == null) {
             return;
         }
 

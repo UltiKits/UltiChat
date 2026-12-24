@@ -5,6 +5,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- A join or quit message that another plugin has cleared, for example for a vanished player, stays cleared. UltiChat
+  no longer puts its own message back, and a player whose join message is cleared gets no first-join broadcast.
+  If another plugin clears every join or quit message on your server, UltiChat's join, quit and first-join messages
+  no longer appear. To get them back, turn that off in the other plugin.
+- 其他插件清空的进服或退服消息（例如玩家处于隐身状态时）不再被 UltiChat 重新显示；进服消息被清空的玩家，
+  也不再触发首次进服广播。如果服务器上有别的插件会清空所有进服或退服消息，UltiChat 的进服、退服和首次进服消息
+  将不再显示。想恢复显示，请在那个插件里关闭清空消息的功能。
+
 ## [4.0.1] - 2026-12-24
 
 ### Fixed
