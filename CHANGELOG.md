@@ -17,8 +17,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   也不再触发首次进服广播。如果服务器上有别的插件会清空所有进服或退服消息，UltiChat 的进服、退服和首次进服消息
   将不再显示。想恢复显示，请在那个插件里关闭清空消息的功能。
 - The online count in the welcome message and the welcome title covers only the players the joining player can see,
-  that player included. It no longer gives away a hidden player. Staff who can see hidden players still count them.
-- 欢迎消息和欢迎标题里的在线人数，现在只算进服玩家看得见的玩家（包括自己），不会再暴露有人隐身。
+  that player included. It no longer gives away a hidden player, unless the plugin that hides
+  players does so only after the join event. Staff who can see hidden players still count them.
+- 欢迎消息和欢迎标题里的在线人数，现在只算进服玩家看得见的玩家（包括自己），不会再暴露有人隐身，
+  在进服事件之后才隐藏玩家的插件除外。
   能看见隐身玩家的管理人员进服时，仍会把隐身玩家算进去。
 
 ## [4.0.1] - 2026-12-24

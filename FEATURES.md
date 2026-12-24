@@ -225,8 +225,9 @@ covered, not commands or other plugins' private messages. UltiTools loads module
 ## Join/Quit Messages
 
 `JoinQuitListener` — custom join/quit chat lines, a multi-line welcome message and title shown
-only to the joining player, and a server-wide first-join broadcast. All four sub-behaviours inside
-`onPlayerJoin` are independently config-gated (`join-quit.join-message-enabled`,
+only to the joining player, and a server-wide first-join broadcast. The four sub-behaviours, split
+across the two `PlayerJoinEvent` handlers (`onPlayerJoin` sets the join line, `afterPlayerJoin` sends
+the rest), are independently config-gated (`join-quit.join-message-enabled`,
 `join-quit.welcome-enabled`, `join-quit.title.enabled`, and the always-on
 `hasPlayedBefore()`-gated first-join broadcast) and are catalogued at key granularity under
 `## Configuration`; this event row is the single row for the two `PlayerJoinEvent` handlers.
@@ -277,7 +278,8 @@ WARNING while the running interval is kept. The keys were declared but never rea
 
 `UltiChatExpansion` lives outside the module's component-scan package so an absent optional
 PlaceholderAPI dependency does not cause class-linking failures during discovery. No new config
-keys, permission nodes or persistent state are introduced. Existing bare welcome tokens are unchanged.
+keys, permission nodes or persistent state are introduced. The bare welcome tokens are not renamed;
+what `%online_players%` counts is described under `## Join/Quit Messages`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|

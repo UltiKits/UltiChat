@@ -115,6 +115,11 @@ class HiddenPlayerJoinQuitTest {
             assertThat(join(server, joining).joinMessage()).isEqualTo(Component.empty());
             assertThat(received(watcher)).containsExactly(FIRST_JOIN);
 
+            on(server, PlayerJoinEvent.class, EventPriority.HIGHEST, event -> event.joinMessage(null));
+            join(server, joining);
+            assertThat(received(watcher)).as("set to null by another plugin afterwards").isEmpty();
+            HandlerList.unregisterAll(vanish);
+
             on(server, PlayerJoinEvent.class, EventPriority.NORMAL, event -> event.joinMessage(Component.empty()));
             join(server, joining);
             assertThat(received(watcher)).as("emptied by another plugin first").isEmpty();
@@ -235,6 +240,35 @@ class HiddenPlayerJoinQuitTest {
         join(server, joining);
         assertThat(received(joining)).containsExactly(Component.text("first Joining"),
                 Component.text("online " + server.getOnlinePlayers().size()), FIRST_JOIN);
+    }
+
+    @Test
+    void textsEveryPlayerReceivesStillCountEveryoneOnline(ServerMock server) {
+        String joinFormat = config.getJoinMessageFormat();
+        String quitFormat = config.getQuitMessageFormat();
+        String firstJoin = config.getFirstJoinMessage();
+        config.setJoinMessageFormat("join %online_players%");
+        config.setQuitMessageFormat("quit %online_players%");
+        config.setFirstJoinMessage("first %online_players%");
+        try {
+            var watcher = server.addPlayer("Watcher");
+            var hidden = server.addPlayer("Hidden");
+            var joining = joining(server, false);
+            joining.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), hidden);
+            assertThat(joining.canSee(hidden)).isFalse();
+
+            var texts = new ArrayList<Component>();
+            texts.add(join(server, joining).joinMessage());
+            texts.addAll(received(watcher));
+            texts.add(quit(server, joining).quitMessage());
+            int online = server.getOnlinePlayers().size();
+            assertThat(texts).containsExactly(Component.text("join " + online),
+                    Component.text("first " + online), Component.text("quit " + online));
+        } finally {
+            config.setJoinMessageFormat(joinFormat);
+            config.setQuitMessageFormat(quitFormat);
+            config.setFirstJoinMessage(firstJoin);
+        }
     }
 
     private void welcomeCounting() {
