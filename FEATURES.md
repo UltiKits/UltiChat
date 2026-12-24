@@ -231,11 +231,15 @@ only to the joining player, and a server-wide first-join broadcast. All four sub
 `hasPlayedBefore()`-gated first-join broadcast) and are catalogued at key granularity under
 `## Configuration`; this event row is the single row for the two `PlayerJoinEvent` handlers.
 
-A join or quit message that is already `null` when UltiChat's `HIGH` handler runs is left alone. The
-first-join broadcast is sent at `MONITOR` and only while the join message is not `null` at that point,
+A join or quit message counts as cleared when Paper would not send it: it is `null`, or it is the empty
+component, which is also what the older `setJoinMessage("")` produces. A text of only spaces is not cleared.
+A message already cleared when UltiChat's `HIGH` handler runs is left alone. The
+first-join broadcast is sent at `MONITOR` and only while the join message is not cleared at that point,
 whichever plugin cleared it and at whichever earlier priority; `join-quit.join-message-enabled: false`
 does not clear it, so the broadcast still goes out. The server sends the join message after the event,
-so the first-join broadcast comes first. An empty text is not a cleared message.
+so the first-join broadcast comes first.
+A `join-quit.join-message-format` set to an empty text hides only UltiChat's join message; the first-join
+broadcast still goes out.
 
 The welcome lines and the title are sent at `MONITOR` too, before the first-join broadcast. In them the
 online count (`%online_players%`, and the count in the built-in lines) covers the players the joining
@@ -246,8 +250,8 @@ placeholder that PlaceholderAPI expands, such as `%server_online%`, is not count
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultichat.joinquit.on-join | Override the join broadcast line, send a multi-line welcome message and a welcome title to the joining player only, and broadcast a server-wide first-join message the first time a never-before-seen player joins (`Player#hasPlayedBefore()`). A join message another plugin has cleared (`null`) is not put back, and then there is no first-join broadcast (`UltiKits/UltiChat#98`). In every one of these texts (and the quit and title texts) the module's own `%player_name%`, `{player}`, `{displayname}`, `%online_players%` and `%max_players%` are filled first, in one pass, and PlaceholderAPI, when installed, expands the rest of the text; `%online_players%` in the welcome lines and title counts only the players the joining player can see (`UltiKits/UltiChat#99`); a nickname containing a `%token%` is shown as written (`UltiKits/UltiChat#42`) | event | join the server as any player | n/a | n/a | player | brief | JoinQuitListener#onPlayerJoin, JoinQuitListener#afterPlayerJoin |
-| ultichat.joinquit.on-quit | Override the quit broadcast line, unless another plugin has cleared it (`null`) before UltiChat's `HIGH` handler (`UltiKits/UltiChat#98`) | event | quit the server as any player | n/a | n/a | player | none | JoinQuitListener#onPlayerQuit |
+| ultichat.joinquit.on-join | Override the join broadcast line, send a multi-line welcome message and a welcome title to the joining player only, and broadcast a server-wide first-join message the first time a never-before-seen player joins (`Player#hasPlayedBefore()`). A join message another plugin has cleared (`null` or empty) is not put back, and then there is no first-join broadcast (`UltiKits/UltiChat#98`). In every one of these texts (and the quit and title texts) the module's own `%player_name%`, `{player}`, `{displayname}`, `%online_players%` and `%max_players%` are filled first, in one pass, and PlaceholderAPI, when installed, expands the rest of the text; `%online_players%` in the welcome lines and title counts only the players the joining player can see (`UltiKits/UltiChat#99`); a nickname containing a `%token%` is shown as written (`UltiKits/UltiChat#42`) | event | join the server as any player | n/a | n/a | player | brief | JoinQuitListener#onPlayerJoin, JoinQuitListener#afterPlayerJoin |
+| ultichat.joinquit.on-quit | Override the quit broadcast line, unless another plugin has cleared it (`null` or empty) before UltiChat's `HIGH` handler (`UltiKits/UltiChat#98`) | event | quit the server as any player | n/a | n/a | player | none | JoinQuitListener#onPlayerQuit |
 
 ## Scheduled Broadcasts
 

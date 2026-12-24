@@ -35,15 +35,19 @@ public class JoinQuitListener implements Listener {
     @Autowired
     private Messages messages;
 
+    /** The join whose message UltiChat's own format left empty; no other plugin cleared that one. */
+    private PlayerJoinEvent emptiedByOwnFormat;
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
         // Custom join message, unless another plugin has cleared it (UltiKits/UltiChat#98)
-        if (config.isJoinMessageEnabled() && event.joinMessage() != null) {
+        if (config.isJoinMessageEnabled() && !isCleared(event.joinMessage())) {
             event.joinMessage(config.hasBuiltInJoinMessage()
                     ? sharedPlayerText("chat.defaults.join", player)
                     : colorize(parsePlaceholders(player, config.getJoinMessageFormat())));
+            emptiedByOwnFormat = isCleared(event.joinMessage()) ? event : null;
         }
     }
 
@@ -69,7 +73,9 @@ public class JoinQuitListener implements Listener {
         }
 
         // First join broadcast
-        if (event.joinMessage() != null && !player.hasPlayedBefore()) {
+        boolean ownEmptyText = event == emptiedByOwnFormat && event.joinMessage() != null;
+        emptiedByOwnFormat = null;
+        if ((ownEmptyText || !isCleared(event.joinMessage())) && !player.hasPlayedBefore()) {
             String firstJoinMsg = config.getFirstJoinMessage();
             if (config.hasBuiltInFirstJoinMessage()) {
                 Bukkit.broadcast(sharedPlayerText("chat.defaults.first.join", player));
@@ -82,7 +88,7 @@ public class JoinQuitListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        if (!config.isQuitMessageEnabled() || event.quitMessage() == null) {
+        if (!config.isQuitMessageEnabled() || isCleared(event.quitMessage())) {
             return;
         }
 
@@ -90,6 +96,11 @@ public class JoinQuitListener implements Listener {
         event.quitMessage(config.hasBuiltInQuitMessage()
                 ? sharedPlayerText("chat.defaults.quit", player)
                 : colorize(parsePlaceholders(player, config.getQuitMessageFormat())));
+    }
+
+    /** Whether the server sends nothing for this join or quit message; the same test as Paper's own. */
+    private static boolean isCleared(Component message) {
+        return message == null || message.equals(Component.empty());
     }
 
     private Component sharedPlayerText(String key, Player player) {

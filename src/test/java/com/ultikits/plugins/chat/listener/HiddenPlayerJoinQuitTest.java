@@ -19,7 +19,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -27,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -74,6 +77,80 @@ class HiddenPlayerJoinQuitTest {
         on(server, PlayerQuitEvent.class, priority, event -> event.quitMessage(null));
 
         assertThat(quit(server, leaving).quitMessage()).isNull();
+    }
+
+    /** What Paper does not send besides {@code null}: the empty component, however a plugin sets it. */
+    static Stream<Arguments> emptyTexts() {
+        return Stream.of(EventPriority.LOWEST, EventPriority.NORMAL, EventPriority.HIGHEST)
+                .flatMap(priority -> Stream.of(false, true).map(legacy -> Arguments.of(priority, legacy)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptyTexts")
+    void emptiedJoinMessageCountsAsCleared(EventPriority priority, boolean legacy, ServerMock server) {
+        var watcher = server.addPlayer("Watcher");
+        var joining = joining(server, false);
+        on(server, PlayerJoinEvent.class, priority, event -> emptyJoin(event, legacy));
+
+        assertThat(join(server, joining).joinMessage()).isEqualTo(Component.empty());
+        assertThat(received(watcher)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptyTexts")
+    void emptiedQuitMessageCountsAsCleared(EventPriority priority, boolean legacy, ServerMock server) {
+        var leaving = joining(server, true);
+        on(server, PlayerQuitEvent.class, priority, event -> emptyQuit(event, legacy));
+
+        assertThat(quit(server, leaving).quitMessage()).isEqualTo(Component.empty());
+    }
+
+    @Test
+    void anEmptyJoinFormatInUltiChatKeepsTheFirstJoinBroadcast(ServerMock server) {
+        String format = config.getJoinMessageFormat();
+        config.setJoinMessageFormat("");
+        try {
+            var watcher = server.addPlayer("Watcher");
+            var joining = joining(server, false);
+            assertThat(join(server, joining).joinMessage()).isEqualTo(Component.empty());
+            assertThat(received(watcher)).containsExactly(FIRST_JOIN);
+
+            on(server, PlayerJoinEvent.class, EventPriority.NORMAL, event -> event.joinMessage(Component.empty()));
+            join(server, joining);
+            assertThat(received(watcher)).as("emptied by another plugin first").isEmpty();
+        } finally {
+            config.setJoinMessageFormat(format);
+        }
+    }
+
+    @Test
+    void aBlankButNotEmptyMessageIsReplacedAsBefore(ServerMock server) {
+        var watcher = server.addPlayer("Watcher");
+        var joining = joining(server, false);
+        on(server, PlayerJoinEvent.class, EventPriority.NORMAL, event -> event.joinMessage(Component.text(" ")));
+        on(server, PlayerQuitEvent.class, EventPriority.NORMAL, event -> event.quitMessage(Component.text(" ")));
+
+        assertThat(join(server, joining).joinMessage()).isEqualTo(LegacyConfigText.text("Joined Joining"));
+        assertThat(received(watcher)).containsExactly(FIRST_JOIN);
+        assertThat(quit(server, joining).quitMessage()).isEqualTo(LegacyConfigText.text("Left Joining"));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void emptyJoin(PlayerJoinEvent event, boolean legacy) {
+        if (legacy) {
+            event.setJoinMessage("");
+        } else {
+            event.joinMessage(Component.empty());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void emptyQuit(PlayerQuitEvent event, boolean legacy) {
+        if (legacy) {
+            event.setQuitMessage("");
+        } else {
+            event.quitMessage(Component.empty());
+        }
     }
 
     @Test
