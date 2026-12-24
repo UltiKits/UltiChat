@@ -263,19 +263,27 @@ public class ChatListener implements Listener {
 
     private String processMentions(Player sender, String message) {
         Map<String, Player> players = new HashMap<>();
+        Map<String, Player> visible = new HashMap<>();
         for (Player online : Bukkit.getOnlinePlayers()) {
             players.put(online.getName(), online);
+            if (sender.canSee(online)) {
+                visible.put(online.getName(), online);
+            }
         }
         if (players.isEmpty() || !message.contains("@")) {
             return message;
         }
-        // Real names can hold any character, such as the prefix a Bedrock bridge adds; the longest one wins.
-        String names = players.keySet().stream().sorted(Comparator.comparingInt(String::length).reversed())
-                .map(Pattern::quote).collect(Collectors.joining("|"));
+        // A player hidden from the sender hears the mention, but takes no part in the text: even a shorter
+        // visible name must match as if the hidden player were offline (UltiKits/UltiChat#96).
+        mentions(players.keySet(), message).results().map(match -> match.group(1)).distinct()
+                .filter(name -> !visible.containsKey(name)).map(players::get).forEach(this::playMentionSound);
+        if (visible.isEmpty()) {
+            return message;
+        }
         Set<String> notified = new HashSet<>();
-        return Pattern.compile("@(" + names + ")(?![A-Za-z0-9_])").matcher(message).replaceAll(match -> {
+        return mentions(visible.keySet(), message).replaceAll(match -> {
             String name = match.group(1);
-            Player online = players.get(name);
+            Player online = visible.get(name);
             if (!chatConfig.isSelfMention() && online.getUniqueId().equals(sender.getUniqueId())) {
                 return Matcher.quoteReplacement(match.group());
             }
@@ -286,6 +294,13 @@ public class ChatListener implements Listener {
             String formatted = chatConfig.getMentionFormat().replace("{player}", name);
             return Matcher.quoteReplacement(LegacyConfigText.sectionTemplate(formatted));
         });
+    }
+
+    private static Matcher mentions(Set<String> players, String message) {
+        // Real names can hold any character, such as the prefix a Bedrock bridge adds; the longest one wins.
+        String names = players.stream().sorted(Comparator.comparingInt(String::length).reversed())
+                .map(Pattern::quote).collect(Collectors.joining("|"));
+        return Pattern.compile("@(" + names + ")(?![A-Za-z0-9_])").matcher(message);
     }
 
     /**

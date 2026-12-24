@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
@@ -41,6 +42,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -254,6 +256,86 @@ class ChatListenerTest {
         var event = fire(server, sender, "hi @$1\\E!", sender);
         assertThat(plain(event.message())).isEqualTo("hi @$1\\E!");
         assertThat(sender.getHeardSounds()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Hidden, Seen",
+            "Ann, Anna",
+            "Anna, Ann",
+            "Steve, .Steve",
+            ".Steve, Steve",
+            "Steve, Steve.x",
+            "Steve.x, Steve",
+            "史蒂夫, Steve",
+            "$1\\E, Steve"
+    })
+    void mentioningAHiddenPlayerLooksLikeMentioningAnOfflineOne(String hiddenName, String seenName, ServerMock server) {
+        var sender = player(server, "Sender");
+        var seen = player(server, seenName);
+        var hidden = player(server, hiddenName);
+        sender.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), hidden);
+        grant(server, sender, "ultichat.color", true);
+        String line = "&ahi @" + hiddenName + ", @" + seenName + "! @" + hiddenName + ". @Offline @" + hiddenName + "_2";
+
+        var whileHidden = fire(server, sender, line, sender, seen, hidden);
+        var hiddenLines = Stream.of(sender, seen, hidden).map(viewer -> render(whileHidden, sender, viewer)).toList();
+        int seenSounds = seen.getHeardSounds().size();
+        assertThat(hidden.getHeardSounds()).hasSize(1);
+        assertThat(sender.getHeardSounds()).isEmpty();
+
+        hidden.disconnect();
+        var whileOffline = fire(server, sender, line, sender, seen, hidden);
+        assertThat(whileHidden.message()).isEqualTo(whileOffline.message());
+        assertThat(hiddenLines).isEqualTo(Stream.of(sender, seen, hidden)
+                .map(viewer -> render(whileOffline, sender, viewer)).toList());
+        assertThat(seenSounds).isEqualTo(1);
+        assertThat(seen.getHeardSounds()).hasSize(2);
+        assertThat(LegacyComponentSerializer.legacySection().serialize(whileHidden.message())).contains("§e@" + seenName);
+    }
+
+    @Test
+    void hiddenVisibleAndOfflineNamesInOneMessage(ServerMock server) {
+        var sender = player(server, "Sender");
+        var admin = player(server, "Admin");
+        var seen = player(server, "Seen");
+        var hidden = player(server, "Hidden");
+        sender.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), hidden);
+
+        var event = fire(server, sender, "@Hidden @Seen @Offline", sender);
+        assertThat(LegacyComponentSerializer.legacySection().serialize(event.message()))
+                .isEqualTo("@Hidden §e@Seen§r @Offline");
+        assertThat(hidden.getHeardSounds()).hasSize(1);
+        assertThat(seen.getHeardSounds()).hasSize(1);
+
+        var alone = fire(server, sender, "@Hidden", sender);
+        assertThat(alone.message()).isEqualTo(Component.text("@Hidden"));
+        assertThat(hidden.getHeardSounds()).hasSize(2);
+
+        var byAdmin = fire(server, admin, "@Hidden @Seen @Offline", admin);
+        assertThat(LegacyComponentSerializer.legacySection().serialize(byAdmin.message()))
+                .isEqualTo("§e@Hidden§r §e@Seen§r @Offline");
+        assertThat(hidden.getHeardSounds()).hasSize(3);
+        assertThat(seen.getHeardSounds()).hasSize(2);
+    }
+
+    @Test
+    void aHiddenSenderKeepsTheSelfMentionSetting(ServerMock server) {
+        var sender = player(server, "Sender");
+        var other = player(server, "Other");
+        other.hidePlayer(server.getPluginManager().getPlugin("UltiTools"), sender);
+        boolean selfMention = chat.isSelfMention();
+        try {
+            chat.setSelfMention(false);
+            assertThat(fire(server, sender, "@Sender hi", sender).message()).isEqualTo(Component.text("@Sender hi"));
+            assertThat(sender.getHeardSounds()).isEmpty();
+            chat.setSelfMention(true);
+            assertThat(LegacyComponentSerializer.legacySection().serialize(fire(server, sender, "@Sender hi", sender).message()))
+                    .isEqualTo("§e@Sender§r hi");
+            assertThat(sender.getHeardSounds()).hasSize(1);
+        } finally {
+            chat.setSelfMention(selfMention);
+        }
     }
 
     @Test

@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- Writing `@` and the name of a player you cannot see, for example a vanished one, no longer highlights the name.
+  It looks the same as the name of a player who is offline. The mentioned player still hears the sound. Senders who
+  can see the player get the highlight as before.
+- 在聊天里 @ 一个自己看不见的玩家（例如处于隐身状态），名字不再高亮，看起来和 @ 不在线的玩家一样。
+  被提及的玩家仍会听到提示音。能看见该玩家的发送者，高亮照旧。
+
 ## [4.0.0] - 2026-12-24
 
 ### Changed
