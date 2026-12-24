@@ -169,13 +169,15 @@ is false. Unknown parameters stay unresolved; use the exact lowercase spellings 
 The expansion survives `/papi reload` and is removed when UltiChat unloads. Install or remove
 PlaceholderAPI with a server restart, not a runtime plugin-manager reload. UltiChat still
 works without PlaceholderAPI. Existing welcome tokens such as `%online_players%` and
-`%max_players%` keep their existing behaviour; they are not renamed to expansion tokens.
+`%max_players%` are not renamed to expansion tokens. In the welcome message and title,
+`%online_players%` counts the players the joining player can see, that player included.
 
 在 UltiChat 加载前安装并启用 PlaceholderAPI，即可在其他插件中使用上表的占位符。
 在线玩家可执行 `/papi parse me %ultichat_channel%`，再用 `/ch local` 切换频道并重新解析，
 结果会变为 `local`。显示名随配置重载更新；无在线玩家或关闭频道功能时返回空文本。
 占位符只读，不新增权限或配置；`/papi reload` 后仍保留，UltiChat 卸载时移除。
-安装或移除 PlaceholderAPI 后请重启服务器；原有欢迎消息中的占位符保持不变。
+安装或移除 PlaceholderAPI 后请重启服务器；原有欢迎消息中的占位符不改名。
+在欢迎消息和欢迎标题里，`%online_players%` 只算进服玩家看得见的玩家（包括自己）。
 
 ## 已知限制 / Known Limitations
 

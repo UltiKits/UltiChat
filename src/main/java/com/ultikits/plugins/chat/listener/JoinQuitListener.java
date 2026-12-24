@@ -35,16 +35,32 @@ public class JoinQuitListener implements Listener {
     @Autowired
     private Messages messages;
 
+    /** The join whose message UltiChat's own format left empty; no other plugin cleared that one. */
+    private PlayerJoinEvent emptiedByOwnFormat;
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
 
-        // Custom join message
-        if (config.isJoinMessageEnabled()) {
+        // Custom join message, unless another plugin has cleared it (UltiKits/UltiChat#98)
+        if (config.isJoinMessageEnabled() && !isCleared(event.joinMessage())) {
             event.joinMessage(config.hasBuiltInJoinMessage()
                     ? sharedPlayerText("chat.defaults.join", player)
                     : colorize(parsePlaceholders(player, config.getJoinMessageFormat())));
+            emptiedByOwnFormat = isCleared(event.joinMessage()) ? event : null;
         }
+    }
+
+    /**
+     * Sends the texts that depend on what other plugins do during the join. By now they have hidden
+     * players from the joining one, so the welcome texts count the right players (UltiKits/UltiChat#99),
+     * and a join message they cleared means the player joins unannounced, without a first-join broadcast
+     * (UltiKits/UltiChat#98). The server sends the join message itself after the event, so all of these
+     * still come before it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void afterPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
 
         // Welcome message lines
         if (config.isWelcomeEnabled()) {
@@ -57,7 +73,9 @@ public class JoinQuitListener implements Listener {
         }
 
         // First join broadcast
-        if (!player.hasPlayedBefore()) {
+        boolean ownEmptyText = event == emptiedByOwnFormat && event.joinMessage() != null;
+        emptiedByOwnFormat = null;
+        if ((ownEmptyText || !isCleared(event.joinMessage())) && !player.hasPlayedBefore()) {
             String firstJoinMsg = config.getFirstJoinMessage();
             if (config.hasBuiltInFirstJoinMessage()) {
                 Bukkit.broadcast(sharedPlayerText("chat.defaults.first.join", player));
@@ -70,7 +88,7 @@ public class JoinQuitListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        if (!config.isQuitMessageEnabled()) {
+        if (!config.isQuitMessageEnabled() || isCleared(event.quitMessage())) {
             return;
         }
 
@@ -78,6 +96,11 @@ public class JoinQuitListener implements Listener {
         event.quitMessage(config.hasBuiltInQuitMessage()
                 ? sharedPlayerText("chat.defaults.quit", player)
                 : colorize(parsePlaceholders(player, config.getQuitMessageFormat())));
+    }
+
+    /** Whether the server sends nothing for this join or quit message; the same test as Paper's own. */
+    private static boolean isCleared(Component message) {
+        return message == null || message.equals(Component.empty());
     }
 
     private Component sharedPlayerText(String key, Player player) {
@@ -89,7 +112,7 @@ public class JoinQuitListener implements Listener {
             messages.send(player, messages.key("chat.defaults.welcome.divider"));
             messages.send(player, messages.key("chat.defaults.welcome.greeting"), Arg.string("player", player.getName()));
             messages.send(player, messages.key("chat.defaults.welcome.population"),
-                    Arg.string("online", String.valueOf(Bukkit.getOnlinePlayers().size())),
+                    Arg.string("online", String.valueOf(visiblePlayers(player))),
                     Arg.string("maximum", String.valueOf(Bukkit.getMaxPlayers())));
             messages.send(player, messages.key("chat.defaults.welcome.divider"));
             return;
@@ -98,19 +121,26 @@ public class JoinQuitListener implements Listener {
         if (welcomeLines == null) {
             return;
         }
+        int online = visiblePlayers(player);
         for (String line : welcomeLines) {
-            line = parsePlaceholders(player, line);
+            line = parsePlaceholders(player, line, online);
             player.sendMessage(colorize(line));
         }
     }
 
     private void sendWelcomeTitle(Player player) {
+        int online = visiblePlayers(player);
         Component title = config.hasBuiltInTitleMain()
                 ? messages.render(messages.key("chat.defaults.welcome.title"), player)
-                : colorize(parsePlaceholders(player, config.getTitleMain()));
-        Component subtitle = colorize(parsePlaceholders(player, config.getTitleSub()));
+                : colorize(parsePlaceholders(player, config.getTitleMain(), online));
+        Component subtitle = colorize(parsePlaceholders(player, config.getTitleSub(), online));
         player.showTitle(Title.title(title, subtitle,
                 Title.Times.times(Duration.ofMillis(500), Duration.ofMillis(3500), Duration.ofSeconds(1))));
+    }
+
+    /** Counts the online players this player can see, the player included. */
+    private static int visiblePlayers(Player player) {
+        return (int) Bukkit.getOnlinePlayers().stream().filter(player::canSee).count();
     }
 
     /**
@@ -118,6 +148,11 @@ public class JoinQuitListener implements Listener {
      * touches it, and no operator writes it.
      */
     private static final String DISPLAY_NAME_MARKER = "\u0000displayname\u0000";
+
+    /** For the texts every player receives, where {@code %online_players%} counts everyone online. */
+    private String parsePlaceholders(Player player, String text) {
+        return parsePlaceholders(player, text, Bukkit.getOnlinePlayers().size());
+    }
 
     /**
      * Fills the module's own placeholders, then hands the text to PlaceholderAPI when it is installed
@@ -130,7 +165,7 @@ public class JoinQuitListener implements Listener {
      * goes in as a marker while PlaceholderAPI runs and is put in as written afterwards: a
      * {@code %token%} inside it is shown as written, never expanded.
      */
-    String parsePlaceholders(Player player, String text) {
+    private String parsePlaceholders(Player player, String text, int online) {
         if (text == null) {
             return "";
         }
@@ -139,7 +174,7 @@ public class JoinQuitListener implements Listener {
                 "%player_name%", player.getName(),
                 "{player}", player.getName(),
                 "{displayname}", DISPLAY_NAME_MARKER,
-                "%online_players%", String.valueOf(Bukkit.getOnlinePlayers().size()),
+                "%online_players%", String.valueOf(online),
                 "%max_players%", String.valueOf(Bukkit.getMaxPlayers()));
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {

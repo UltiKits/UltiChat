@@ -225,16 +225,34 @@ covered, not commands or other plugins' private messages. UltiTools loads module
 ## Join/Quit Messages
 
 `JoinQuitListener` — custom join/quit chat lines, a multi-line welcome message and title shown
-only to the joining player, and a server-wide first-join broadcast. All four sub-behaviours inside
-`onPlayerJoin` are independently config-gated (`join-quit.join-message-enabled`,
+only to the joining player, and a server-wide first-join broadcast. The four sub-behaviours, split
+across the two `PlayerJoinEvent` handlers (`onPlayerJoin` sets the join line, `afterPlayerJoin` sends
+the rest), are independently config-gated (`join-quit.join-message-enabled`,
 `join-quit.welcome-enabled`, `join-quit.title.enabled`, and the always-on
 `hasPlayedBefore()`-gated first-join broadcast) and are catalogued at key granularity under
-`## Configuration`; this event row is the single "one row per handler" unit for `onPlayerJoin`.
+`## Configuration`; this event row is the single row for the two `PlayerJoinEvent` handlers.
+
+A join or quit message counts as cleared when Paper would not send it: it is `null`, or it is the empty
+component, which is also what the older `setJoinMessage("")` produces. A text of only spaces is not cleared.
+A message already cleared when UltiChat's `HIGH` handler runs is left alone. The
+first-join broadcast is sent at `MONITOR` and only while the join message is not cleared at that point,
+whichever plugin cleared it and at whichever earlier priority; `join-quit.join-message-enabled: false`
+does not clear it, so the broadcast still goes out. The server sends the join message after the event,
+so the first-join broadcast comes first.
+A `join-quit.join-message-format` set to an empty text hides only UltiChat's join message; the first-join
+broadcast still goes out.
+
+The welcome lines and the title are sent at `MONITOR` too, before the first-join broadcast. In them the
+online count (`%online_players%`, and the count in the built-in lines) covers the players the joining
+player can see at that point (`Player#canSee`), that player included. A plugin that hides players only
+after the join event, for example on a later tick, is too late for the count. In the join, quit and
+first-join texts, which every player receives, `%online_players%` still counts everyone online. A
+placeholder that PlaceholderAPI expands, such as `%server_online%`, is not counted by this module.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultichat.joinquit.on-join | Override the join broadcast line, send a multi-line welcome message and a welcome title to the joining player only, and broadcast a server-wide first-join message the first time a never-before-seen player joins (`Player#hasPlayedBefore()`). In every one of these texts (and the quit and title texts) the module's own `%player_name%`, `{player}`, `{displayname}`, `%online_players%` and `%max_players%` are filled first, in one pass, and PlaceholderAPI, when installed, expands the rest of the text; a nickname containing a `%token%` is shown as written (`UltiKits/UltiChat#42`) | event | join the server as any player | n/a | n/a | player | brief | JoinQuitListener#onPlayerJoin |
-| ultichat.joinquit.on-quit | Override the quit broadcast line | event | quit the server as any player | n/a | n/a | player | none | JoinQuitListener#onPlayerQuit |
+| ultichat.joinquit.on-join | Override the join broadcast line, send a multi-line welcome message and a welcome title to the joining player only, and broadcast a server-wide first-join message the first time a never-before-seen player joins (`Player#hasPlayedBefore()`). A join message another plugin has cleared (`null` or empty) is not put back, and then there is no first-join broadcast (`UltiKits/UltiChat#98`). In every one of these texts (and the quit and title texts) the module's own `%player_name%`, `{player}`, `{displayname}`, `%online_players%` and `%max_players%` are filled first, in one pass, and PlaceholderAPI, when installed, expands the rest of the text; `%online_players%` in the welcome lines and title counts only the players the joining player can see (`UltiKits/UltiChat#99`); a nickname containing a `%token%` is shown as written (`UltiKits/UltiChat#42`) | event | join the server as any player | n/a | n/a | player | brief | JoinQuitListener#onPlayerJoin, JoinQuitListener#afterPlayerJoin |
+| ultichat.joinquit.on-quit | Override the quit broadcast line, unless another plugin has cleared it (`null` or empty) before UltiChat's `HIGH` handler (`UltiKits/UltiChat#98`) | event | quit the server as any player | n/a | n/a | player | none | JoinQuitListener#onPlayerQuit |
 
 ## Scheduled Broadcasts
 
@@ -260,7 +278,8 @@ WARNING while the running interval is kept. The keys were declared but never rea
 
 `UltiChatExpansion` lives outside the module's component-scan package so an absent optional
 PlaceholderAPI dependency does not cause class-linking failures during discovery. No new config
-keys, permission nodes or persistent state are introduced. Existing bare welcome tokens are unchanged.
+keys, permission nodes or persistent state are introduced. The bare welcome tokens are not renamed;
+what `%online_players%` counts is described under `## Join/Quit Messages`.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -356,15 +375,15 @@ either an example rule's keyword or response makes the whole rule custom.
 | ultichat.config.chat.anti-spam.max-duplicate | Number of consecutive identical messages that trigger a duplicate refusal — when `anti-spam.duplicate-window` is positive, each must also have been sent within that many seconds; also the number of accepted messages a player's history retains | config | `config/chat.yml: anti-spam.max-duplicate (default: 3)` | n/a | n/a | admin | brief | AntiSpamService#isDuplicate |
 | ultichat.config.chat.chat.format | The chat message format string, `{world}`/`{player}`/`{message}`/`{displayname}` placeholders plus PlaceholderAPI variables, applied when `chat.format-enabled` is true. `{world}` shows the sender’s world. Without PlaceholderAPI, the previous default token `%player_world%` also shows that name. With PlaceholderAPI installed, its expansions handle percent tokens. In global and channel formats, only configured slots substitute the player and message. PlaceholderAPI output containing `%1$s` or `%2$s` shows those tokens literally. A variable’s closing `%` never starts a slot. The display name goes in as literal text after every other step: a `{message}` or a PlaceholderAPI placeholder inside it is shown as written, its `&` colour codes still show as colour (`UltiKits/UltiChat#32`) | config | `config/chat.yml: chat.format (default: "&7[&f{world}&7] &f{player}&7: &f{message}")` | n/a | n/a | admin | brief | ChatListener#applyChatFormat |
 | ultichat.config.chat.chat.format-enabled | Enable custom chat formatting via `chat.format` | config | `config/chat.yml: chat.format-enabled (default: true)` | n/a | n/a | admin | brief | ChatListener#onChat |
-| ultichat.config.chat.join-quit.first-join-message | Server-wide broadcast the first time a never-before-seen player joins; empty string disables it (checked, not merely a falsy default); rendered in the recipient’s language while still a built-in default (`ultichat.lifecycle.config-text-language`) | config | `config/chat.yml: join-quit.first-join-message (default: "&6Welcome new player &e%player_name%&6!")` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerJoin |
+| ultichat.config.chat.join-quit.first-join-message | Server-wide broadcast the first time a never-before-seen player joins, not sent when another plugin has cleared the join message; empty string disables it (checked, not merely a falsy default); rendered in the recipient’s language while still a built-in default (`ultichat.lifecycle.config-text-language`) | config | `config/chat.yml: join-quit.first-join-message (default: "&6Welcome new player &e%player_name%&6!")` | n/a | n/a | admin | brief | JoinQuitListener#afterPlayerJoin |
 | ultichat.config.chat.join-quit.join-message-enabled | Enable overriding the join broadcast line | config | `config/chat.yml: join-quit.join-message-enabled (default: true)` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerJoin |
 | ultichat.config.chat.join-quit.join-message-format | The join broadcast line's format string; rendered in the recipient’s language while still a built-in default (`ultichat.lifecycle.config-text-language`) | config | `config/chat.yml: join-quit.join-message-format (default: "&a[+] &e%player_name% &7joined the server")` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerJoin |
 | ultichat.config.chat.join-quit.quit-message-enabled | Enable overriding the quit broadcast line | config | `config/chat.yml: join-quit.quit-message-enabled (default: true)` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerQuit |
 | ultichat.config.chat.join-quit.quit-message-format | The quit broadcast line's format string; rendered in the recipient’s language while still a built-in default (`ultichat.lifecycle.config-text-language`) | config | `config/chat.yml: join-quit.quit-message-format (default: "&c[-] &e%player_name% &7left the server")` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerQuit |
-| ultichat.config.chat.join-quit.title.enabled | Enable a welcome title/subtitle shown only to the joining player. Distinct field from `AnnouncementConfig#titleEnabled` — same generated `isTitleEnabled()` getter name, different class, different config file | config | `config/chat.yml: join-quit.title.enabled (default: true)` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerJoin |
+| ultichat.config.chat.join-quit.title.enabled | Enable a welcome title/subtitle shown only to the joining player. Distinct field from `AnnouncementConfig#titleEnabled` — same generated `isTitleEnabled()` getter name, different class, different config file | config | `config/chat.yml: join-quit.title.enabled (default: true)` | n/a | n/a | admin | brief | JoinQuitListener#afterPlayerJoin |
 | ultichat.config.chat.join-quit.title.main | Welcome title's main line; rendered in the recipient’s language while still a built-in default (`ultichat.lifecycle.config-text-language`) | config | `config/chat.yml: join-quit.title.main (default: "&6Welcome Back")` | n/a | n/a | admin | none | JoinQuitListener#sendWelcomeTitle |
 | ultichat.config.chat.join-quit.title.sub | Welcome title's subtitle line | config | `config/chat.yml: join-quit.title.sub (default: "&7%player_name%")` | n/a | n/a | admin | none | JoinQuitListener#sendWelcomeTitle |
-| ultichat.config.chat.join-quit.welcome-enabled | Enable a multi-line welcome message sent only to the joining player | config | `config/chat.yml: join-quit.welcome-enabled (default: true)` | n/a | n/a | admin | brief | JoinQuitListener#onPlayerJoin |
+| ultichat.config.chat.join-quit.welcome-enabled | Enable a multi-line welcome message sent only to the joining player | config | `config/chat.yml: join-quit.welcome-enabled (default: true)` | n/a | n/a | admin | brief | JoinQuitListener#afterPlayerJoin |
 | ultichat.config.chat.join-quit.welcome-lines | The welcome message's lines, sent in order; rendered in the recipient’s language while still a built-in default, compared as a whole list (`ultichat.lifecycle.config-text-language`) | config | `config/chat.yml: join-quit.welcome-lines (default: 4 lines)` | n/a | n/a | admin | none | JoinQuitListener#sendWelcomeMessage |
 | ultichat.config.chat.mentions.enabled | Enable `@player`-mention highlighting and sound | config | `config/chat.yml: mentions.enabled (default: true)` | n/a | n/a | admin | brief | ChatListener#onChat |
 | ultichat.config.chat.mentions.format | The highlight format applies to each complete, case-sensitive name of an online player after `@`, whatever characters the name holds (for example `.Steve`). A letter A–Z or a–z, a digit or an underscore straight after the name means it is not that player; when several online names fit, the longest one is used. A player the sender cannot see (`Player#canSee` is false, as for a vanished player) is left out of the highlighting, so the message is the same as if that player were offline; that player still hears the sound. Each eligible player hears at most one sound per message | config | `config/chat.yml: mentions.format (default: "&e@{player}&r")` | n/a | n/a | admin | none | ChatListener#processMentions |
