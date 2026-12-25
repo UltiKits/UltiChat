@@ -14,7 +14,11 @@ Requires UltiTools-API 7.8.0 or later.
 - **Emoji mappings in `config/emojis.yml` without `&r`:** the colour no longer carries on into the text after the emoji.
   If you left out `&r` so that a mapping coloured the rest of the message, that stops working.
 - **Auto-reply keywords in `config/autoreply.yml` that hold the colour code of a mapping, such as `&c❤`:** they no longer
-  match. Write `❤` instead.
+  match. Write each `&` of the code as `§` and its letters in lower case: `§c❤`. That works in every `mode` and for every
+  player. `❤` alone works only with `contains` or `regex`, and only if the keyword has no text before the emoji.
+- **Emoji mappings that hold a plain `&` straight before a code character (`0`-`9`, `a`-`f`, `k`-`o`, `r`, in either
+  case), such as `R&D`:** `&D` is now read as a colour code for every player and is not shown. There is no way to
+  escape it; put a space after the `&`, as in `R & D`.
 
 When updating from a version before 4.0.3, first read each of these changelog sections that is newer than your version,
 in this order:
@@ -32,7 +36,11 @@ in this order:
 
 - **`config/emojis.yml` 里没写 `&r` 的表情映射：** 颜色不再延续到表情后面的文字。
   如果你以前故意不写 `&r`，让映射给后面的文字上色，升级后不再有这个效果。
-- **`config/autoreply.yml` 里写了映射颜色代码原文的自动回复关键词（例如 `&c❤`）：** 不再匹配，请改写成 `❤`。
+- **`config/autoreply.yml` 里写了映射颜色代码原文的自动回复关键词（例如 `&c❤`）：** 不再匹配。
+  请把颜色代码里的每个 `&` 改成 `§`，字母用小写，即 `§c❤`；这种写法在所有 `mode` 下、对所有玩家都有效。
+  只写 `❤` 仅在 `contains` 或 `regex` 模式下有效，而且关键词里表情前面不能有别的文字。
+- **表情映射里有普通的 `&`，后面紧跟颜色代码字符（`0`-`9`、`a`-`f`、`k`-`o`、`r`，不分大小写），例如 `R&D`：**
+  `&D` 现在对所有玩家都会被当成颜色代码，不再显示。没有转义写法，请在 `&` 后面加一个空格，写成 `R & D`。
 
 从 4.0.3 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
 
@@ -60,9 +68,9 @@ in this order:
 - 表情映射的颜色和样式只作用于表情本身，映射里没写 `&r` 时也一样，后面的文字恢复为原来的颜色和样式。
   如果你以前故意不写 `&r`，让颜色延续到后面的文字，现在不再延续。
 - An auto-reply rule whose keyword holds the raw code of a mapping, such as `&c❤`, no longer matches a message with that
-  emoji. Leave the colour code out of the keyword and write `❤`.
+  emoji. The text the rule reads now holds the code as `§c❤` for every player, so write the keyword that way.
 - 如果自动回复规则的关键词里写了映射的颜色代码原文（例如 `&c❤`），现在不再匹配含有该表情的消息。
-  请去掉关键词里的颜色代码，只写 `❤`。
+  规则读到的文字里，该代码现在对所有玩家都是 `§c❤`，关键词请照此书写。
 
 ## [4.0.3] - 2026-12-25
 
