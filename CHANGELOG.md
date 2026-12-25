@@ -23,6 +23,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   message, that no longer happens.
 - 表情映射的颜色和样式只作用于表情本身，映射里没写 `&r` 时也一样，后面的文字恢复为原来的颜色和样式。
   如果你以前故意不写 `&r`，让颜色延续到后面的文字，现在不再延续。
+- An auto-reply rule whose keyword holds the raw code of a mapping, such as `&c❤`, no longer matches a message with that
+  emoji. Leave the colour code out of the keyword and write `❤`.
+- 如果自动回复规则的关键词里写了映射的颜色代码原文（例如 `&c❤`），现在不再匹配含有该表情的消息。
+  请去掉关键词里的颜色代码，只写 `❤`。
 
 ## [4.0.3] - 2026-12-25
 

@@ -140,7 +140,7 @@ public class ChatListener implements Listener {
 
         if (!prepared.equals(original)) {
             event.message(legacyLine(prepared));
-            LegacyChatMessage.remember(event, EmojiText.close(prepared).replace(EmojiText.LITERAL_SECTION, section));
+            LegacyChatMessage.remember(event, EmojiText.plain(prepared));
         } else if (event.message().equals(Component.text(original))) {
             LegacyChatMessage.remember(event, original);
         }

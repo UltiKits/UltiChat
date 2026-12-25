@@ -134,6 +134,32 @@ class EmojiColourTest {
                 .isEqualTo("[gray]Sender: [green+bold]I [red]❤[green+bold] x [red]at ★[gold]!");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "😀 :heart: you|[aqua]😀 [red]❤[aqua] you",
+            ":wave: :heart: you|[aqua]👋 [red]❤[aqua] you",
+            ":heart:😀 hi all|[red]❤[aqua]😀 hi all",
+            ":heart::wave: hi|[red]❤[aqua]👋 hi"})
+    void aCharacterOutsideTheBasicPlaneIsText(String typed, String expected, ServerMock server) {
+        map(":heart:", "&c❤", ":wave:", "👋");
+        assertThat(runs(render(fire(server, sender, typed, sender)))).isEqualTo("[gray]Sender: " + expected + "[gold]!");
+    }
+
+    @Test
+    void aColourHolderMayMixTheirColourWithSuchACharacter(ServerMock server) {
+        grant(server, sender, "ultichat.color", true);
+        map(":heart:", "&c❤");
+        assertThat(runs(render(fire(server, sender, "&a😀 :heart: x", sender))))
+                .isEqualTo("[gray]Sender: [green]😀 [red]❤[green] x[gold]!");
+    }
+
+    @Test
+    void anIncompleteHexPrefixInAMappingStaysAsWritten(ServerMock server) {
+        map(":r:", "R&x", ":red:", "&cR&x");
+        assertThat(runs(render(fire(server, sender, ":r: :red: y", sender))))
+                .isEqualTo("[gray]Sender: [aqua]R&x [red]R&x[aqua] y[gold]!");
+    }
+
     @Test
     void autoReplyReadsTheSameColouredTextWithAndWithoutThePermission(ServerMock server) {
         map(":heart:", "&c❤");
@@ -141,7 +167,7 @@ class EmojiColourTest {
         int cooldown = autoReply.getCooldown();
         try {
             autoReply.setCooldown(0);
-            autoReply.setRules(Map.of("exact", Map.of("keyword", "I §c❤§r x §c❤", "mode", "exact", "response", "Matched")));
+            autoReply.setRules(Map.of("exact", Map.of("keyword", "I §c❤ x §c❤", "mode", "exact", "response", "Matched")));
             for (boolean permission : new boolean[]{false, true}) {
                 grant(server, sender, "ultichat.color", permission);
                 while (sender.nextComponentMessage() != null) {
