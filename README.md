@@ -33,7 +33,7 @@ Built-in texts display in each recipient's language without rewriting your setti
 | @提及 | Mentions | @玩家名高亮提示+音效 |
 | 聊天频道 | Channels | 全局/本地/自定义频道，范围限制，权限控制 |
 | 防刷屏 | Anti-Spam | 冷却时间/重复检测/大写限制，按权限豁免 |
-| 自定义表情 | Emojis | `:shortcode:` 替换为自定义文本/颜色 |
+| 自定义表情 | Emojis | `:shortcode:` 替换为自定义文本/颜色，颜色只作用于表情本身 |
 
 ## 命令 / Commands
 
@@ -64,7 +64,7 @@ Built-in texts display in each recipient's language without rewriting your setti
 | `config/autoreply.yml` | 自动回复规则（关键词、匹配模式、回复内容、冷却） |
 | `config/channels.yml` | 频道定义（显示名、范围、权限、跨世界、可选的频道格式） |
 | `config/announcements.yml` | 定时广播（聊天/Boss栏/标题，消息列表，间隔秒数，默认 300 / 60 / 600；`/ul reload` 即生效） |
-| `config/emojis.yml` | 表情开关与自定义表情映射 |
+| `config/emojis.yml` | 表情开关与自定义表情映射（值里可写颜色代码，如 `":heart:": "&c❤"`） |
 
 ### 自动回复示例 / Auto-Reply Example
 
@@ -125,7 +125,7 @@ receive channel chat.
 |------|------|
 | `ultichat.admin` | 管理命令；默认仅 OP / Admin commands; operators by default |
 | `ultichat.channel` | 频道命令；默认所有玩家 / Channel commands; every player by default |
-| `ultichat.color` | 聊天中使用颜色代码 / Colour codes in chat |
+| `ultichat.color` | 在聊天中输入颜色代码；表情映射里的颜色不需要 / Type colour codes in chat; not needed for the colours of an emoji mapping |
 | `ultichat.emoji` | 使用自定义表情 / Emoji shortcodes |
 | `ultichat.spam.bypass` | 豁免防刷屏 / Bypass anti-spam |
 | `ultichat.autoreply.bypass` | 不触发自动回复 / Bypass auto-reply |

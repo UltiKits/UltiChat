@@ -2,6 +2,8 @@
 
 emojis:
   enabled: true
+  # A value may hold colour codes, for example ":love:": "&c\u2764". They apply for every player who may use
+  # emoji and colour only the emoji. / 值里可写颜色代码，对所有能用表情的玩家生效，且只作用于表情本身。
   mappings:
     ":heart:": "\u2764"
     ":star:": "\u2605"

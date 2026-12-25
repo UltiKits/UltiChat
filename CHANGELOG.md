@@ -5,6 +5,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- Colour codes in an emoji mapping, such as `":heart:": "&c❤&r"` in `config/emojis.yml`, now apply for every player who
+  may use emoji. Players without `ultichat.color` used to send the raw `&c` with the emoji. Codes a player types still
+  need `ultichat.color` (UltiKits/UltiChat#107).
+- `config/emojis.yml` 表情映射里的颜色代码（例如 `":heart:": "&c❤&r"`），现在对所有能使用表情的玩家生效。
+  以前没有 `ultichat.color` 的玩家发送时，会显示 `&c` 原文。玩家自己输入的颜色代码仍需要 `ultichat.color`
+  （UltiKits/UltiChat#107）。
+
+### Changed
+
+- The colour and style of an emoji mapping end with the emoji, also when the mapping has no `&r`. The text after it
+  goes back to the colour and style it had before. If you left out `&r` so that a mapping coloured the rest of the
+  message, that no longer happens.
+- 表情映射的颜色和样式只作用于表情本身，映射里没写 `&r` 时也一样，后面的文字恢复为原来的颜色和样式。
+  如果你以前故意不写 `&r`，让颜色延续到后面的文字，现在不再延续。
+
 ## [4.0.3] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.2, first read each of these changelog

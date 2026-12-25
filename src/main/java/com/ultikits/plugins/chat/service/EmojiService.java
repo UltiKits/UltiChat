@@ -1,6 +1,7 @@
 package com.ultikits.plugins.chat.service;
 
 import com.ultikits.plugins.chat.config.EmojiConfig;
+import com.ultikits.plugins.chat.text.EmojiText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 
@@ -19,6 +20,8 @@ public class EmojiService {
     /**
      * Replace all emoji shortcodes in the message with their Unicode equivalents.
      * 将消息中的所有表情短代码替换为对应的 Unicode 字符。
+     * A mapping with colour codes comes back translated and marked by {@link EmojiText}; pass the
+     * finished line through {@link EmojiText#close}.
      *
      * @param message the chat message
      * @return the message with shortcodes replaced, or the original message if disabled/null
@@ -39,7 +42,7 @@ public class EmojiService {
             String shortcode = entry.getKey();
             String unicode = entry.getValue();
             if (shortcode != null && unicode != null) {
-                result = result.replace(shortcode, unicode);
+                result = result.replace(shortcode, EmojiText.of(unicode));
             }
         }
         return result;
