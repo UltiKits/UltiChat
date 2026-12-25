@@ -5,14 +5,44 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.3] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later. When updating from a version before 4.0.2, first read each of these changelog
+sections that is newer than your version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#402---2026-12-24)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.2 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.3/CHANGELOG.md#402---2026-12-24)
+
+What server owners will notice after updating:
+
+- Removing a channel's permission from a player takes effect in chat: they can no longer send or receive there.
+- If `channels.default-channel` in `config/channels.yml` names a channel that needs a permission, players without that
+  permission are placed in a channel they may use instead. To let them into the default channel, grant the permission
+  or choose a default channel without one.
+
+升级后服主会看到的变化：
+
+- 收回玩家的频道权限后，聊天立即按新权限处理：该玩家不能再在该频道收发消息。
+- 如果 `config/channels.yml` 的 `channels.default-channel` 指向需要权限的频道，没有该权限的玩家会改放到其可用的频道。
+  想让他们进入默认频道，请授予该权限，或改用不需要权限的默认频道。
 
 ### Fixed
 
 - `/uchat autoreply list` no longer stops at an entry without content in `config/autoreply.yml`, such as `foo: ~`.
-  It names the entry as having no content and lists the rules after it.
+  It names the entry as having no content and lists the rules after it (UltiKits/UltiChat#106).
 - `config/autoreply.yml` 里有空条目（例如 `foo: ~`）时，`/uchat autoreply list` 不再中断：
-  会标明该条目没有内容，并继续列出后面的规则。
+  会标明该条目没有内容，并继续列出后面的规则（UltiKits/UltiChat#106）。
 - An empty item in a rule's `response` or `commands` list is skipped. It used to stop the rest of the reply or of
   the commands.
 - 规则的 `response` 或 `commands` 列表里的空项现在会被跳过，不再让后面的回复或命令中断。
@@ -20,12 +50,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   message, or would receive one, they are moved to the default channel and told once. The message they were sending
   goes to neither channel. Getting the permission back does not move them back; they can use `/ch <name>`.
   If the default channel needs a permission the player lacks, `global` is used if they may use it, otherwise the first
-  channel in `config/channels.yml` they may use. This now also applies when a player joins, and when a reload removes the channel a player is in. A player who may use no
-  channel at all can neither send nor receive channel chat.
+  channel in `config/channels.yml` they may use. This now also applies when a player joins, and when a reload removes
+  the channel a player is in. A player who may use no channel at all can neither send nor receive channel chat
+  (UltiKits/UltiChat#105).
 - 失去所在频道权限的玩家，不能再在该频道收发消息。在其发送消息或本应收到消息时，会被移到默认频道，并收到一次提示；
   正在发送的那条消息不会发到任何频道。权限恢复后不会自动换回，可用 `/ch <name>` 切换。
   如果默认频道需要该玩家没有的权限，则改用其可用的 `global`，否则用 `config/channels.yml` 中第一个可用的频道；
-  玩家进服时，以及所在频道被删除后重载时，也按此处理。没有任何可用频道的玩家不能收发频道消息。
+  玩家进服时，以及所在频道被删除后重载时，也按此处理。没有任何可用频道的玩家不能收发频道消息
+  （UltiKits/UltiChat#105）。
 
 ## [4.0.2] - 2026-12-24
 
