@@ -13,9 +13,9 @@ Requires UltiTools-API 7.8.0 or later.
 
 - **Emoji mappings in `config/emojis.yml` without `&r`:** the colour no longer carries on into the text after the emoji.
   If you left out `&r` so that a mapping coloured the rest of the message, that stops working.
-- **Auto-reply keywords in `config/autoreply.yml` that hold the colour code of a mapping, such as `&c❤`:** they no longer
-  match. Write each `&` of the code as `§` and its letters in lower case: `§c❤`. That works in every `mode` and for every
-  player. `❤` alone works only with `contains` or `regex`, and only if the keyword has no text before the emoji.
+- **Auto-reply keywords in `config/autoreply.yml` that hold the colour code of a mapping, such as `&c❤`:** they no
+  longer match. Write each `&` of the code as `§` and its letters in lower case: `§c❤`. That works in every `mode` and
+  for every player. `❤` alone works only with `contains` or `regex`, and only if the keyword has no text before the emoji.
 - **Emoji mappings that hold a plain `&` straight before a code character (`0`-`9`, `a`-`f`, `k`-`o`, `r`, in either
   case), such as `R&D`:** `&D` is now read as a colour code for every player and is not shown. There is no way to
   escape it; put a space after the `&`, as in `R & D`.
