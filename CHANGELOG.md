@@ -19,6 +19,9 @@ Requires UltiTools-API 7.8.0 or later.
 - **Emoji mappings that hold a plain `&` straight before a code character (`0`-`9`, `a`-`f`, `k`-`o`, `r`, in either
   case), such as `R&D`:** `&D` is now read as a colour code for every player and is not shown. There is no way to
   escape it; put a space after the `&`, as in `R & D`.
+- **Auto-reply rules in `config/autoreply.yml` whose `response` or `commands` list holds an unquoted number or
+  `yes`/`no`:** the lines and commands that such an item used to stop are now sent and run. Read these rules through
+  before updating, the console commands above all.
 
 When updating from a version before 4.0.3, first read each of these changelog sections that is newer than your version,
 in this order:
@@ -41,6 +44,8 @@ in this order:
   只写 `❤` 仅在 `contains` 或 `regex` 模式下有效，而且关键词里表情前面不能有别的文字。
 - **表情映射里有普通的 `&`，后面紧跟颜色代码字符（`0`-`9`、`a`-`f`、`k`-`o`、`r`，不分大小写），例如 `R&D`：**
   `&D` 现在对所有玩家都会被当成颜色代码，不再显示。没有转义写法，请在 `&` 后面加一个空格，写成 `R & D`。
+- **`config/autoreply.yml` 里，`response` 或 `commands` 列表含有不带引号的数字或 `yes`/`no` 的自动回复规则：**
+  以前被这类条目挡住的回复和命令，现在会发送和执行。升级前请看一遍这些规则，尤其是其中的控制台命令。
 
 从 4.0.3 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
 
@@ -53,12 +58,20 @@ in this order:
 
 ### Fixed
 
+- An unquoted number or `yes`/`no` in a `response` or `commands` list in `config/autoreply.yml` is now used as its text,
+  and the items after it are sent or run as well. Such an item in `response` used to stop the whole reply, or the lines
+  after it; one in `commands` stopped the commands after it (UltiKits/UltiChat#109). YAML decides what an unquoted
+  value reads as: `007` becomes `7` and `yes` becomes `true`. Put quotes around a value to keep it as written.
+- `config/autoreply.yml` 的 `response` 或 `commands` 列表里，不带引号的数字或 `yes`/`no` 现在按文字使用，
+  后面的条目也照常发送或执行。以前 `response` 里有这样的条目时，整条回复或它后面的几行都不会发出；
+  `commands` 里有这样的条目时，它后面的命令都不会执行（UltiKits/UltiChat#109）。
+  不带引号的值由 YAML 决定读成什么：`007` 会变成 `7`，`yes` 会变成 `true`。想保持原样，请加引号。
 - Colour codes in an emoji mapping, such as `":heart:": "&c❤&r"` in `config/emojis.yml`, now apply for every player who
   may use emoji. Players without `ultichat.color` used to send the raw `&c` with the emoji. Codes a player types still
   need `ultichat.color` (UltiKits/UltiChat#107).
 - `config/emojis.yml` 表情映射里的颜色代码（例如 `":heart:": "&c❤&r"`），现在对所有能使用表情的玩家生效。
-  以前没有 `ultichat.color` 的玩家发送时，会显示 `&c` 原文。玩家自己输入的颜色代码仍需要 `ultichat.color`
-  （UltiKits/UltiChat#107）。
+  以前没有 `ultichat.color` 的玩家发送时，会显示 `&c` 原文。
+  玩家自己输入的颜色代码仍需要 `ultichat.color`（UltiKits/UltiChat#107）。
 
 ### Changed
 

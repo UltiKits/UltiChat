@@ -33,7 +33,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.enabled", value = "false"),
         @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.cooldown", value = "5"),
         @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.rules",
-                value = "{rules-info: {keyword: rules}, greeting: {keyword: hello, response: ['&aHi {player}', '&bSecond line'], permission: test.reply, commands: ['replyprobe {player}']}, silent: {keyword: quiet, mode: exact}, gaps: {keyword: gaps, response: [~, 'First', ~, 'Last'], commands: [~, 'gapprobe {player}']}}")
+                value = "{rules-info: {keyword: rules}, greeting: {keyword: hello, response: ['&aHi {player}', '&bSecond line'], permission: test.reply, commands: ['replyprobe {player}']}, silent: {keyword: quiet, mode: exact}, gaps: {keyword: gaps, response: [~, 'First', ~, 'Last'], commands: [~, 'gapprobe {player}']}, "
+                + "numbers: {keyword: numbers, response: ['First', 1, 1.0, 007, yes, 12345678901, '007', 'Last']}, "
+                + "steps: {keyword: steps, response: 'Running', commands: ['stepprobe a', 12, true, 'stepprobe b']}}")
 })
 class AutoReplyListenerTest {
     @Autowired private AutoReplyConfig config;
@@ -107,6 +109,38 @@ class AutoReplyListenerTest {
         new TestTime(server).advanceTicks(1);
         assertThat(arguments).containsExactly("Tester");
         assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
+    }
+
+    /** An unquoted number or yes/no is not a string in YAML; each is used as its text (UltiKits/UltiChat#109). */
+    @Test
+    void unquotedNumbersInAResponseListAreSentAsText(ServerMock server) {
+        assertThat((List<?>) config.getRules().get("numbers").get("response")).as("control: loaded as numbers")
+                .hasAtLeastOneElementOfType(Integer.class);
+        var sender = player(server, "Tester");
+        fire(server, sender, "numbers", sender);
+        for (String line : List.of("First", "1", "1.0", "7", "true", "12345678901", "007", "Last")) {
+            assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text(line));
+        }
+        assertThat(sender.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void unquotedNumbersInACommandListAreRunAsText(ServerMock server) {
+        var sender = player(server, "Tester");
+        var ran = new ArrayList<String>();
+        for (String name : List.of("stepprobe", "12", "true")) {
+            server.getCommandMap().register("test", new Command(name) {
+                @Override
+                public boolean execute(CommandSender source, String label, String[] args) {
+                    ran.add(name + String.join("", args));
+                    return true;
+                }
+            });
+        }
+        fire(server, sender, "steps", sender);
+        assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("Running"));
+        new TestTime(server).advanceTicks(1);
+        assertThat(ran).containsExactly("stepprobea", "12", "true", "stepprobeb");
     }
 
     @Test
