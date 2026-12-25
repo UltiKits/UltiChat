@@ -112,9 +112,8 @@ class ChatAdminCommandsTest {
     @ParameterizedTest
     @ValueSource(strings = {"foo: ~", "foo:"})
     void anEntryWithoutContentIsNamedAndTheOtherRulesAreStillListed(String entry, ServerMock server) throws Exception {
-        String edited = "autoreply:\n  enabled: true\n  cooldown: 10\n  rules:\n    " + entry
-                + "\n    last:\n      keyword: later\n      response: Still listed\n";
-        Files.writeString(rulesPath, edited);
+        Files.writeString(rulesPath, "autoreply:\n  enabled: true\n  cooldown: 10\n  rules:\n    " + entry
+                + "\n    last:\n      keyword: later\n      response: Still listed\n");
         run(server, "reload");
         reply("chat.config.reloaded");
         assertThat(replies.getRules()).as("control: the entry is loaded without content").containsEntry("foo", null);
@@ -127,11 +126,13 @@ class ChatAdminCommandsTest {
                 Arg.component("response", LegacyConfigText.text("Still listed")));
         assertThat(operator.nextComponentMessage()).isNull();
 
+        // Read after the reload, which writes the generated comments into the file
+        String loaded = Files.readString(rulesPath);
         run(server, "autoreply add foo hi");
         reply("chat.autoreply.exists", Arg.string("rule", "foo"));
         run(server, "autoreply setkeyword foo hi");
         reply("chat.autoreply.not.found", Arg.string("rule", "foo"));
-        assertThat(Files.readString(rulesPath)).isEqualTo(edited);
+        assertThat(Files.readString(rulesPath)).isEqualTo(loaded);
         run(server, "autoreply remove foo");
         reply("chat.autoreply.removed", Arg.string("rule", "foo"));
         run(server, "reload");
