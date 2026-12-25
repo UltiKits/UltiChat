@@ -80,13 +80,24 @@ autoreply:
       response:
         - "&a欢迎来到服务器！"
         - "&7输入 /help 查看帮助"
+      commands:           # 可选，以控制台身份执行 / optional, run as the console
+        - "say 欢迎 {player}"
       permission: ""
 ```
+
+`response` 和 `commands` 都可以写成列表，也可以只写一个值：`commands: "say hello"` 会执行一次。
+Both `response` and `commands` take a list or a single value: `commands: "say hello"` runs once.
 
 `response` 和 `commands` 里的文字请加引号：不带引号的 `007` 会被 YAML 读成 `7`，`yes` 会读成 `true`，`12:30` 会读成 `750`；
 有不带引号的日期（如 `2026-12-25`）时，整个列表都不会生效，控制台会有警告。
 Put quotes around the texts in `response` and `commands`: YAML reads an unquoted `007` as `7`, `yes` as `true` and
 `12:30` as `750`. An unquoted date, such as `2026-12-25`, drops the whole list, with a warning in the console.
+
+不带引号、又含有冒号加空格的文字（如 `- say hi: there`）会被 YAML 读成键值对，不是文字。这一条不会发送或执行，其余条目照常；
+启动和重载时，控制台会写明是哪条规则的哪一条，`/uchat reload` 也会列出位置。加上引号即可：`- "say hi: there"`。
+YAML reads an unquoted text that holds a colon followed by a space, such as `- say hi: there`, as a key and a value, not
+as text. That item is neither sent nor run; the others are. The console names the rule and the item at startup and on
+every reload, and `/uchat reload` lists where it is. Put quotes around it: `- "say hi: there"`.
 
 ### 频道示例 / Channel Example
 

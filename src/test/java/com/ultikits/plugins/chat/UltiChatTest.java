@@ -2,6 +2,7 @@ package com.ultikits.plugins.chat;
 
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.service.AntiSpamService;
+import com.ultikits.plugins.chat.service.AutoReplyService;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.text.ChatText;
 import com.ultikits.plugins.chat.text.LegacyConfigText;
@@ -61,6 +62,7 @@ class UltiChatTest {
     @Autowired private LocaleResolver locales;
     @Autowired private ChannelService channels;
     @Autowired private AntiSpamService antiSpam;
+    @Autowired private AutoReplyService autoReplies;
 
     private final Map<Path, String> originalFiles = new LinkedHashMap<>();
     private PlayerMock operator;
@@ -252,6 +254,82 @@ class UltiChatTest {
                 "disabled: config/autoreply.yml:autoreply.rules.broken.keyword").doesNotContain("§a{0}");
     }
 
+    /** Writes {@code rules} as the text of the rule set, so the framework reads what an operator typed. */
+    private void rulesText(String rules) throws IOException {
+        Path path = file("autoreply").toPath();
+        originalFiles.putIfAbsent(path, Files.readString(path));
+        Files.writeString(path, "autoreply:\n  enabled: true\n  cooldown: 10\n  rules:\n" + rules.indent(4));
+    }
+
+    /** UltiKits/UltiChat#116: the rule of the issue, which has no {@code mode}. */
+    @Test
+    void itemsThatAreNotTextAreNamedOnReloadUntilTheyAreQuoted(ServerMock server, UltiChatWarningLog logs) throws IOException {
+        String rules = """
+                greeting:
+                  keyword: hello
+                  response:
+                    - Note: hi
+                    - last
+                  commands:
+                    - say before
+                    - say hi: there
+                    - 12
+                    - ~
+                    - say after
+                """;
+        rulesText(rules);
+        var entries = reloadLogs(server, logs);
+        assertThat(entries).hasSize(2);
+        assertThat(entries.get(0)).contains(file("autoreply").getPath(), "'greeting'", "'response'", "item 1 ",
+                "- \"say hi: there\"");
+        assertThat(entries.get(1)).contains(file("autoreply").getPath(), "'greeting'", "'commands'", "item 2 ",
+                "- \"say hi: there\"");
+        assertThat(warningReply()).startsWith("§e").contains(
+                "ignored: config/autoreply.yml:autoreply.rules.greeting.response, #1",
+                "ignored: config/autoreply.yml:autoreply.rules.greeting.commands, #2")
+                .doesNotContain("fallback", "disabled");
+        var rule = autoReplies.findMatch("hello").getValue();
+        assertThat(autoReplies.getCommands(rule)).containsExactly("say before", "12", "say after");
+
+        rulesText(rules.replace("Note: hi", "\"Note: hi\"").replace("say hi: there", "\"say hi: there\""));
+        assertThat(reloadLogs(server, logs)).isEmpty();
+        assertThat(operator.nextComponentMessage()).isNull();
+        assertThat(autoReplies.getCommands(autoReplies.findMatch("hello").getValue()))
+                .containsExactly("say before", "say hi: there", "12", "say after");
+    }
+
+    @Test
+    void aValueThatIsAMapIsNamedOnReload(ServerMock server, UltiChatWarningLog logs) throws IOException {
+        forceLanguage("zh");
+        rulesText("""
+                greeting:
+                  keyword: hello
+                  mode: exact
+                  response:
+                    Note: hi
+                  commands:
+                    say hi: there
+                """);
+        var entries = reloadLogs(server, logs);
+        assertThat(entries).hasSize(2);
+        assertThat(entries.get(0)).contains(file("autoreply").getPath(), "'greeting'", "'response'", "- \"say hi: there\"");
+        assertThat(entries.get(1)).contains(file("autoreply").getPath(), "'greeting'", "'commands'", "- \"say hi: there\"");
+        assertThat(warningReply()).startsWith("§e").contains("已忽略：config/autoreply.yml:autoreply.rules.greeting.response",
+                "已忽略：config/autoreply.yml:autoreply.rules.greeting.commands").doesNotContain("#");
+    }
+
+    @Test
+    void singleValuesAndABlankCommandAreQuiet(ServerMock server, UltiChatWarningLog logs) throws IOException {
+        rulesText("""
+                one: {keyword: hello, response: ok, commands: say hello}
+                two: {keyword: bye, response: 5, commands: "  "}
+                three: {keyword: empty, response: , commands: }
+                """);
+        assertThat(reloadLogs(server, logs)).isEmpty();
+        assertThat(operator.nextComponentMessage()).isNull();
+        assertThat(autoReplies.getCommands(autoReplies.findMatch("hello").getValue())).containsExactly("say hello");
+    }
+
     @Test
     void combinedWarningsUseOneBoundedLineAndRemainderCount(ServerMock server) throws IOException {
         for (int index = 0; index < 7; index++) {
@@ -352,18 +430,21 @@ class UltiChatTest {
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "mentions.sound", value = "NOT_A_SOUND"),
         @ConfigOverride(module = UltiChat.class, file = "config/channels.yml", key = "channels.default-channel", value = "ghost"),
         @ConfigOverride(module = UltiChat.class, file = "config/channels.yml", key = "channels.channels",
-                value = "{global: {format: '{display}&e: {message}'}}")
+                value = "{global: {format: '{display}&e: {message}'}}"),
+        @ConfigOverride(module = UltiChat.class, file = "config/autoreply.yml", key = "autoreply.rules",
+                value = "{greeting: {keyword: hello, response: ok, commands: [say before, {say hi: there}]}}")
 })
 class UltiChatStartupWarningsTest {
     @Test
     void startupNamesLegacyKeysAndUnusableValuesInTheActualModuleLog(UltiChatWarningLog logs) {
         var warnings = logs.startup();
-        assertThat(warnings).hasSize(5);
+        assertThat(warnings).hasSize(6);
         assertThat(warnings.get(0)).contains("anti-spam.mute-duration");
         assertThat(warnings.get(1)).contains("anti-spam.duplicate-window", "60");
         assertThat(warnings.get(2)).contains("config/channels.yml", "global", "{display}&e: {message}");
         assertThat(warnings.get(3)).contains("channels.default-channel", "ghost", "global");
         assertThat(warnings.get(4)).contains("mentions.sound", "NOT_A_SOUND", "ENTITY_EXPERIENCE_ORB_PICKUP");
+        assertThat(warnings.get(5)).contains("config/autoreply.yml", "'greeting'", "'commands'", "item 2 ");
     }
 }
 

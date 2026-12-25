@@ -127,45 +127,77 @@ public class AutoReplyService {
     }
 
     /**
-     * Get the response from a rule. Can be a String or List of Strings.
+     * An entry of a rule's {@code response} or {@code commands} that is not text, so it is neither sent nor run.
      *
-     * @param rule the rule map
-     * @return the response object, or null
+     * @param key  {@code response} or {@code commands}
+     * @param item its position in the list, counted from 1, or 0 when it is the key's whole value
      */
-    public Object getResponse(Map<String, Object> rule) {
-        if (rule == null) {
-            return null;
-        }
-        Object response = rule.get("response");
-        return response instanceof List<?> list ? texts(list) : response;
+    public record IgnoredEntry(String key, int item) {
     }
 
     /**
-     * Get the commands list from a rule.
+     * Get the response lines of a rule: a list, or a single value as one line.
      *
      * @param rule the rule map
-     * @return list of commands, or empty list if none
+     * @return the lines that are text, or an empty list if none
+     */
+    public List<String> getResponse(Map<String, Object> rule) {
+        return rule == null ? Collections.emptyList() : texts(rule.get("response"));
+    }
+
+    /**
+     * Get the commands of a rule: a list, or a single value as one command (UltiKits/UltiChat#117). White space
+     * around a single value is removed, and a blank one is no command.
+     *
+     * @param rule the rule map
+     * @return the commands that are text, or an empty list if none
      */
     public List<String> getCommands(Map<String, Object> rule) {
         if (rule == null) {
             return Collections.emptyList();
         }
         Object commands = rule.get("commands");
-        if (commands instanceof List<?> list) {
-            return texts(list);
-        }
-        return Collections.emptyList();
+        List<String> texts = texts(commands);
+        return commands instanceof List<?> ? texts
+                : texts.stream().map(String::strip).filter(command -> !command.isEmpty()).toList();
     }
 
     /**
-     * YAML loads an unquoted number or yes/no in a list as a number or a boolean; each becomes the text a single
-     * value of that kind already has (UltiKits/UltiChat#109). Every other item stays as it was loaded.
+     * Every entry {@link #getResponse} and {@link #getCommands} leave out because it is not text. An item without
+     * content is not one of them.
+     *
+     * @param rule the rule map
+     * @return the entries, in the order response, commands
      */
-    @SuppressWarnings("unchecked")
-    private static List<String> texts(List<?> items) {
-        List<Object> texts = new ArrayList<>(items);
-        texts.replaceAll(item -> item instanceof Number || item instanceof Boolean ? item.toString() : item);
-        return (List<String>) (List<?>) texts;
+    public static List<IgnoredEntry> ignoredEntries(Map<String, Object> rule) {
+        List<IgnoredEntry> ignored = new ArrayList<>();
+        for (String key : List.of("response", "commands")) {
+            Object value = rule.get(key);
+            List<?> items = items(value);
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i) != null && !isText(items.get(i))) {
+                    ignored.add(new IgnoredEntry(key, value instanceof List<?> ? i + 1 : 0));
+                }
+            }
+        }
+        return ignored;
+    }
+
+    private static List<String> texts(Object value) {
+        return items(value).stream().filter(AutoReplyService::isText).map(Object::toString).toList();
+    }
+
+    private static List<?> items(Object value) {
+        return value instanceof List<?> list ? list : Collections.singletonList(value);
+    }
+
+    /**
+     * YAML loads an unquoted number or yes/no as a number or a boolean, which is used as its text
+     * (UltiKits/UltiChat#109). An unquoted text with a colon and a space is loaded as a map: what the operator wrote
+     * cannot be told from it, so it is never turned back into text (UltiKits/UltiChat#116).
+     */
+    private static boolean isText(Object value) {
+        return value instanceof String || value instanceof Number || value instanceof Boolean;
     }
 
     /**

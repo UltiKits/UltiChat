@@ -67,7 +67,7 @@ class UltiChatLanguageCatalogueTest {
      */
     static final List<DynamicSite> DYNAMIC_KEY_SITES = List.of(
             dynamic("UltiChat.java", "key", "Reload warning details", "chat.config.reload.warning.fallback",
-                    "chat.config.reload.warning.disabled"),
+                    "chat.config.reload.warning.disabled", "chat.config.reload.warning.ignored"),
             dynamic("UltiChat.java", "line", "Default channel warning", "chat.log.default.channel.undefined",
                     "chat.log.default.channel.none.defined"),
             dynamic("UltiChat.java", "line", "Channel formatting warning", "chat.log.channel.format.missing.sender",

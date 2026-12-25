@@ -147,18 +147,8 @@ public class AutoReplyListener implements Listener {
     }
 
     private void sendResponse(Player player, Map<String, Object> rule) {
-        Object response = autoReplyService.getResponse(rule);
-        if (response instanceof List) {
-            @SuppressWarnings("unchecked")
-            List<String> lines = (List<String>) response;
-            for (String line : lines) {
-                if (line == null) {
-                    continue; // a list item without content (UltiKits/UltiChat#106)
-                }
-                player.sendMessage(formatMessage(line, player));
-            }
-        } else if (response != null) {
-            player.sendMessage(formatMessage(response.toString(), player));
+        for (String line : autoReplyService.getResponse(rule)) {
+            player.sendMessage(formatMessage(line, player));
         }
     }
 
@@ -168,9 +158,6 @@ public class AutoReplyListener implements Listener {
         }
         scheduler.global().run(() -> {
             for (String cmd : commands) {
-                if (cmd == null) {
-                    continue; // a list item without content (UltiKits/UltiChat#106)
-                }
                 String formatted = cmd.replace("{player}", player.getName());
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formatted);
             }

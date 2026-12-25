@@ -286,8 +286,7 @@ class AutoReplyServiceTest {
             Map.Entry<String, Map<String, Object>> match = service.findMatch("test");
             assertThat(match).isNotNull();
 
-            Object response = service.getResponse(match.getValue());
-            assertThat(response).isEqualTo("Test response");
+            assertThat((Object) service.getResponse(match.getValue())).isEqualTo(List.of("Test response"));
         }
 
         @Test
@@ -309,9 +308,9 @@ class AutoReplyServiceTest {
         }
 
         @Test
-        @DisplayName("Should return null response for null rule")
-        void shouldReturnNullForNullRule() {
-            assertThat(service.getResponse(null)).isNull();
+        @DisplayName("Should return no response for null rule")
+        void shouldReturnNoResponseForNullRule() {
+            assertThat((Object) service.getResponse(null)).isEqualTo(List.of());
         }
 
         @Test

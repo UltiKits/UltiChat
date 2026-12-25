@@ -8,6 +8,7 @@ import com.ultikits.plugins.chat.config.RemovedConfigKeys;
 import com.ultikits.plugins.chat.forwarding.DiscordSrvBridge;
 import com.ultikits.plugins.chat.listener.MentionSounds;
 import com.ultikits.plugins.chat.service.AnnouncementService;
+import com.ultikits.plugins.chat.service.AutoReplyService;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.service.AntiSpamService;
 import com.ultikits.plugins.chat.text.ChatText;
@@ -220,6 +221,7 @@ public class UltiChat extends UltiToolsPlugin {
      * Names every configuration value this module cannot use as written, with what it does instead
      * (maintainer decision 2026-09-27: refuse and name; a setting falls back to its default with a
      * warning). A boss-bar colour or mention sound that names none is replaced by the shipped one;
+     * a response line or command that is not text is left out;
      * an auto-reply mode other than contains, exact or regex matches as contains; a regular
      * expression that does not compile makes its rule never fire. Before, each happened silently.
      * Every value is the operator's own text, so each line is filled in one pass.
@@ -244,7 +246,11 @@ public class UltiChat extends UltiToolsPlugin {
         String file = operatorConfigFile("config/autoreply.yml").getPath();
         for (Map.Entry<String, Map<String, Object>> rule : autoReply.getRules().entrySet()) {
             Map<String, Object> def = rule.getValue();
-            if (def == null || def.get("mode") == null) {
+            if (def == null) {
+                continue;
+            }
+            warnAboutIgnoredEntries(file, rule.getKey(), def);
+            if (def.get("mode") == null) {
                 continue;
             }
             String mode = def.get("mode").toString();
@@ -266,6 +272,21 @@ public class UltiChat extends UltiToolsPlugin {
                             Arg.string("error", e.getDescription())));
                 }
             }
+        }
+    }
+
+    /** UltiKits/UltiChat#116: names each response line and command of a rule that is left out because it is not text. */
+    private void warnAboutIgnoredEntries(String file, String rule, Map<String, Object> def) {
+        for (AutoReplyService.IgnoredEntry entry : AutoReplyService.ignoredEntries(def)) {
+            String location = "config/autoreply.yml:autoreply.rules." + rule + "." + entry.key();
+            boolean wholeValue = entry.item() == 0;
+            addReloadWarning("chat.config.reload.warning.ignored",
+                    wholeValue ? location : location + ", #" + entry.item());
+            getLogger().warn(wholeValue
+                    ? ChatText.log(messages, "chat.log.autoreply.ignored.value", Arg.string("file", file),
+                            Arg.string("rule", rule), Arg.string("key", entry.key()))
+                    : ChatText.log(messages, "chat.log.autoreply.ignored.item", Arg.string("file", file),
+                            Arg.string("rule", rule), Arg.string("key", entry.key()), Arg.number("item", entry.item())));
         }
     }
 
