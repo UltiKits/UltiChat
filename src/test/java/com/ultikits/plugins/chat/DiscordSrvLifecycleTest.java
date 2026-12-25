@@ -132,6 +132,16 @@ class DiscordSrvLifecycleTest {
         assertConnectedOnce();
     }
 
+    /** A module loaded while players are online starts without their channels. */
+    @Test
+    void playersOnlineWhenTheModuleConnectsAreForwardedOneSecondLater() {
+        channels.removePlayer(speaker.getUniqueId());
+        discordSrv.enable();
+        assertThat(forwards(speaker, say())).isFalse();
+        server.getScheduler().performTicks(21);
+        assertThat(forwards(speaker, say())).isTrue();
+    }
+
     /** A reloaded DiscordSRV is a second set of classes; the subscription has to follow it. */
     @Test
     void aReplacedDiscordSrvIsConnectedToo() throws Exception {
@@ -157,6 +167,7 @@ class DiscordSrvLifecycleTest {
             discordSrv.replaceWith(old);
             assertThat(logs.since(start)).singleElement().asString().contains("DiscordSRV 1.25.1", "1.26.0");
             channels.setPlayerChannel(speaker.getUniqueId(), "global");
+            server.getScheduler().performTicks(21);
             assertThat(old.forwards(speaker, say())).isFalse();
             config.setEnabled(false);
             assertThat(old.forwards(speaker, say())).isTrue();
@@ -223,6 +234,10 @@ class DiscordSrvLifecycleTest {
         }
         assertThat(past).allSatisfy(entry -> assertThat((Object) entry.get()).isNull());
         assertThat((Map<?, ?>) ChatTestHelper.getField(spokenChannels, "messages")).isEmpty();
+
+        channels.setPlayerChannel(speaker.getUniqueId(), "global");
+        server.getScheduler().performTicks(21);
+        assertThat((Map<?, ?>) ChatTestHelper.getField(spokenChannels, "heldSince")).isEmpty();
     }
 
     /** Straight to the listener: the mock server itself keeps every event it was asked to call, and Mockito its last mock. */
@@ -241,21 +256,23 @@ class DiscordSrvLifecycleTest {
                 SignedMessage.system("hello", line));
         recorder.onLegacyChat(legacy);
         recorder.onChat(modern);
+        recorder.onChatHandled(modern);
         recorder.onQuit(new PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
         return List.of(new WeakReference<>(legacy), new WeakReference<>(modern), new WeakReference<>(player));
     }
 
     private void assertConnectedOnce() {
         assertThat(subscribers()).hasSize(1);
-        assertThat(recorders()).isEqualTo(3);
+        assertThat(recorders()).isEqualTo(4);
         assertThat(forwards(speaker, say())).isFalse();
     }
 
     private void assertConnectedOnce(DiscordSrvCopy copy) throws Exception {
         assertThat(copy.subscribers()).hasSize(1);
-        assertThat(recorders()).isEqualTo(3);
+        assertThat(recorders()).isEqualTo(4);
         assertThat(copy.forwards(speaker, say())).isFalse();
         channels.setPlayerChannel(speaker.getUniqueId(), "global");
+        server.getScheduler().performTicks(21);
         assertThat(copy.forwards(speaker, say())).isTrue();
         channels.setPlayerChannel(speaker.getUniqueId(), "staff");
     }

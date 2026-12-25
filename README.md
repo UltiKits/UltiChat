@@ -133,8 +133,13 @@ receive channel chat.
 - `channels.enabled: false`：全部照常转发。
 - 无法确定消息属于哪个频道，或该频道已没有定义：不转发。
 
-以发言时所在的频道为准，之后切换频道、退出或重载配置都不影响。这只作用于 DiscordSRV 转发的玩家聊天，其他转发插件不受此控制。
-DiscordSRV 的控制台频道也不受此控制：它同步服务器日志，日志里有所有频道的聊天，请只对可以阅读全部频道的人开放。
+以发言时所在的频道为准，之后退出或重载配置都不影响。离开不转发的频道后约 1 秒内，该玩家在其他频道的发言也不转发；
+这期间每发一条，从那一条起重新计算。游戏内的聊天不受影响。
+
+这只作用于 DiscordSRV 转发的玩家聊天，其他转发插件不受此控制。DiscordSRV 的以下两项功能也不受此控制，请自行检查它们的设置：
+
+- 控制台频道：它同步服务器日志，日志里有所有频道的聊天，请只对可以阅读全部频道的人开放。
+- `alerts.yml` 里由聊天事件触发的提醒：它直接读取聊天，不看频道。DiscordSRV 默认没有启用这样的提醒。
 
 With DiscordSRV installed (1.26.0 or later, 1.x), a channel's `permission` also decides whether its chat is forwarded to
 Discord. There is nothing to configure:
@@ -145,10 +150,17 @@ Discord. There is nothing to configure:
 - With `channels.enabled: false` everything is forwarded as before.
 - A message whose channel cannot be determined, or whose channel is no longer defined, is not forwarded.
 
-The channel is the one the player was in when they spoke; switching channels, leaving or a reload afterwards does not
-matter. This covers the player chat that DiscordSRV forwards; other forwarding plugins are not covered. Neither is
-DiscordSRV's console channel: it copies the server log, which holds the chat of every channel, so open it only to people
-who may read them all.
+The channel is the one the player was in when they spoke; leaving the server or a reload afterwards does not matter. For
+about one second after a player leaves a channel that is not forwarded, what they say in another channel is not forwarded
+either; each message sent in that time starts the second again. Chat in the game is not affected.
+
+This covers the player chat that DiscordSRV forwards; other forwarding plugins are not covered. Neither are two other
+features of DiscordSRV, so check their settings yourself:
+
+- The console channel: it copies the server log, which holds the chat of every channel, so open it only to people who may
+  read them all.
+- Alerts in `alerts.yml` that a chat event triggers: they read the chat directly, whatever the channel. DiscordSRV enables
+  no such alert by default.
 
 ## 权限 / Permissions
 

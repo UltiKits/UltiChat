@@ -46,6 +46,9 @@ class DiscordSrvForwardingTest {
     /** DiscordSRV's UseModernPaperChatEvent, off and on. */
     enum Path { LEGACY, MODERN }
 
+    /** Ticks after which a player who left a channel that is not forwarded is forwarded again. */
+    private static final int OUT_OF_IT = 21;
+
     /** The two events Paper calls for one message, the older one first, on one thread. */
     private record Said(AsyncPlayerChatEvent legacy, AsyncChatEvent modern) {
         Event trigger(Path path) {
@@ -73,6 +76,7 @@ class DiscordSrvForwardingTest {
     void restore() {
         config.setEnabled(true);
         config.setChannels(originalChannels);
+        config.setDefaultChannel("global");
         for (Player online : Set.copyOf(server.getOnlinePlayers())) {
             ((PlayerMock) online).disconnect();
         }
@@ -99,6 +103,7 @@ class DiscordSrvForwardingTest {
         for (String open : Set.of("global", "local", "unset")) {
             channels.setPlayerChannel(speaker.getUniqueId(), open);
             assertThat(forwards(speaker, say("hello").trigger(path))).as(open).isTrue();
+            ticks(1);
         }
     }
 
@@ -137,6 +142,7 @@ class DiscordSrvForwardingTest {
         channels.setPlayerChannel(speaker.getUniqueId(), "staff");
         var private1 = say("private");
         channels.setPlayerChannel(speaker.getUniqueId(), "global");
+        ticks(OUT_OF_IT);
         var public1 = say("public");
         channels.setPlayerChannel(speaker.getUniqueId(), "staff");
 
@@ -195,8 +201,16 @@ class DiscordSrvForwardingTest {
         channels.setPlayerChannel(speaker.getUniqueId(), "staff");
         speaker.disconnect();
         other.disconnect();
-        assertThat(forwards(speaker, say("private").trigger(path))).isFalse();
+        ticks(OUT_OF_IT);
         assertThat(forwards(other, say(other, "public").trigger(path))).isTrue();
+        assertThat(forwards(speaker, say("private").trigger(path))).isFalse();
+
+        // Back again, in the default channel, while a message sent before leaving still waits.
+        var back = new PlayerMock(server, speaker.getName(), speaker.getUniqueId());
+        server.addPlayer(back);
+        ticks(OUT_OF_IT);
+        assertThat(forwards(back, say(back, "public").trigger(path))).isTrue();
+        assertThat(forwards(speaker, say("private").trigger(path))).isFalse();
     }
 
     @ParameterizedTest
@@ -205,6 +219,7 @@ class DiscordSrvForwardingTest {
         channels.setPlayerChannel(speaker.getUniqueId(), "staff");
         var restricted = say("private");
         channels.setPlayerChannel(speaker.getUniqueId(), "global");
+        ticks(OUT_OF_IT);
         var open = say("public");
 
         define("staff", "");
@@ -229,6 +244,108 @@ class DiscordSrvForwardingTest {
             assertThat(forwards(speaker, say("private").trigger(path))).isFalse();
         } finally {
             org.bukkit.event.HandlerList.unregisterAll(refuseAll);
+        }
+    }
+
+    /** Every way out of a channel that is not forwarded. */
+    enum WayOut {
+        COMMAND, COMMAND_THEN_QUIT, PERMISSION_LOST, CHANNEL_REMOVED, DEFAULT_CHANGED, PERMISSION_REMOVED, CHANNELS_OFF
+    }
+
+    @ParameterizedTest
+    @EnumSource(WayOut.class)
+    void forwardingResumesOneSecondAfterLeavingAChannelThatIsNotForwarded(WayOut way) {
+        if (way == WayOut.DEFAULT_CHANGED) {
+            config.setDefaultChannel("staff");
+            channels.removePlayer(speaker.getUniqueId());
+        } else {
+            channels.setPlayerChannel(speaker.getUniqueId(), "staff");
+        }
+        ticks(1);
+        leave(way);
+        ticks(OUT_OF_IT - 2);
+        assertForwarded(say("too soon"), false);
+        ticks(OUT_OF_IT);
+        assertForwarded(say("later"), true);
+    }
+
+    private void leave(WayOut way) {
+        switch (way) {
+            case COMMAND, COMMAND_THEN_QUIT -> {
+                assertThat(speaker.performCommand("ch global")).isTrue();
+                assertThat(channels.getPlayerChannel(speaker.getUniqueId())).isEqualTo("global");
+                if (way == WayOut.COMMAND_THEN_QUIT) {
+                    speaker.disconnect();
+                }
+            }
+            case PERMISSION_LOST -> {
+                speaker.setOp(false);
+                say("refused");
+                assertThat(channels.getPlayerChannel(speaker.getUniqueId())).isEqualTo("global");
+            }
+            case CHANNEL_REMOVED -> {
+                var layout = new LinkedHashMap<>(config.getChannels());
+                layout.remove("staff");
+                config.setChannels(layout);
+                channels.moveFromRemovedChannels();
+                assertThat(channels.getPlayerChannel(speaker.getUniqueId())).isEqualTo("global");
+            }
+            case DEFAULT_CHANGED -> config.setDefaultChannel("global");
+            case PERMISSION_REMOVED -> define("staff", "");
+            case CHANNELS_OFF -> config.setEnabled(false);
+        }
+    }
+
+    /** The second message is handled only once the first one is, however long that takes. */
+    @Test
+    void aMessageThatWaitedForAnEarlierOneIsNotForwarded() {
+        channels.setPlayerChannel(speaker.getUniqueId(), "staff");
+        var first = legacyEvent(speaker, "one");
+        server.getPluginManager().callEvent(first);
+        channels.setPlayerChannel(speaker.getUniqueId(), "global");
+        ticks(3 * OUT_OF_IT);
+        server.getPluginManager().callEvent(modernEvent(speaker, "one"));
+
+        assertForwarded(say("two"), false);
+        ticks(OUT_OF_IT - 2);
+        assertForwarded(say("three"), false);
+        ticks(OUT_OF_IT);
+        assertForwarded(say("four"), true);
+    }
+
+    /** Only forwarding waits: the game delivers to the channel the player is in now. */
+    @Test
+    void theGameDeliversToTheNewChannelAtOnce() {
+        var global = server.addPlayer("Global");
+        channels.setPlayerChannel(speaker.getUniqueId(), "staff");
+        ticks(1);
+        channels.setPlayerChannel(speaker.getUniqueId(), "global");
+        var modern = modernEvent(speaker, "public", global);
+        server.getPluginManager().callEvent(modern);
+        assertThat(modern.viewers()).containsExactly(global);
+        assertThat(forwards(speaker, modern)).isFalse();
+    }
+
+    /** Another plugin may call the quit event for a player who stays. */
+    @Test
+    void aQuitEventForAPlayerWhoStaysDoesNotFixTheirChannel() {
+        var global = server.addPlayer("Global");
+        server.getPluginManager().callEvent(
+                new PlayerQuitEvent(speaker, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+        channels.setPlayerChannel(speaker.getUniqueId(), "staff");
+        assertForwarded(say("private"), false);
+        var modern = modernEvent(speaker, "private", global);
+        server.getPluginManager().callEvent(modern);
+        assertThat(modern.viewers()).doesNotContain(global);
+    }
+
+    private void ticks(long count) {
+        server.getScheduler().performTicks(count);
+    }
+
+    private void assertForwarded(Said said, boolean expected) {
+        for (Path path : Path.values()) {
+            assertThat(forwards(speaker, said.trigger(path))).as("%s", path).isEqualTo(expected);
         }
     }
 

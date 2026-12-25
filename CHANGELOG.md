@@ -15,6 +15,10 @@ Requires UltiTools-API 7.8.0 or later.
   forwarded to Discord. To keep forwarding a channel, remove its `permission`; every player can then join it.
   Otherwise use something other than DiscordSRV's chat forwarding for it.
 - **DiscordSRV before 1.26.0:** it forwards no player chat any more while `channels.enabled` is `true`. Update DiscordSRV.
+- **A DiscordSRV without the 1.x API, such as DiscordSRV 2:** a channel's `permission` has no effect on it and it may still
+  forward the chat of every channel; one warning is logged when it is enabled. Use a 1.x version, 1.26.0 or later.
+- **`channels.enabled` is `true` but the channel players are in is not defined, for example because `channels.channels`
+  is empty:** their chat is no longer forwarded. Define the channel, or set `channels.enabled` to `false`.
 - Messages that DiscordSRV has already forwarded stay in Discord. Delete them there if they should not be read.
 
 When updating from a version before 4.0.4, first read each of these changelog sections that is newer than your version,
@@ -35,6 +39,10 @@ in this order:
 - **`config/channels.yml` 里设了 `permission` 的频道（例如出厂的 `staff`）：** 聊天不再转发到 Discord。
   想继续转发某个频道，请去掉它的 `permission`，去掉后所有玩家都能加入；否则请改用 DiscordSRV 聊天转发以外的办法。
 - **DiscordSRV 低于 1.26.0：** `channels.enabled` 为 `true` 时不再转发任何玩家聊天，请升级 DiscordSRV。
+- **没有 1.x API 的 DiscordSRV（例如 DiscordSRV 2）：** 频道的 `permission` 对它不起作用，所有频道的聊天仍可能被转发，
+  它启用时只记录一条警告。请改用 1.26.0 或更高的 1.x 版本。
+- **`channels.enabled` 为 `true`，但玩家所在的频道没有定义（例如 `channels.channels` 是空的）：** 聊天不再转发。
+  请定义该频道，或把 `channels.enabled` 设为 `false`。
 - DiscordSRV 以前已经转发的消息仍留在 Discord，不应公开的请在那边删除。
 
 从 4.0.4 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
@@ -52,15 +60,19 @@ in this order:
 - A channel's `permission` now also applies to DiscordSRV. Chat in a channel with a `permission` is not forwarded to
   Discord, whoever speaks; DiscordSRV used to forward the chat of every channel. Channels without a `permission`, such
   as `global` and `local`, are forwarded as before, and so is all chat while `channels.enabled` is `false`. The channel
-  is the one the player was in when they spoke. A message whose channel cannot be determined or is no longer defined is
-  not forwarded. This works with either value of DiscordSRV's `UseModernPaperChatEvent`.
+  is the one the player was in when they spoke. For about one second after a player leaves a channel that is not
+  forwarded, what they say in another channel is not forwarded either. A message whose channel cannot be determined or is
+  no longer defined is not forwarded. This works with either value of DiscordSRV's `UseModernPaperChatEvent`.
 - 频道的 `permission` 现在对 DiscordSRV 也生效。设了 `permission` 的频道，聊天不会转发到 Discord，不论谁发言；
   以前 DiscordSRV 会转发所有频道的聊天。没有 `permission` 的频道（例如 `global`、`local`）照常转发，
   `channels.enabled` 为 `false` 时也全部照常转发。以玩家发言时所在的频道为准；
-  无法确定频道，或频道已没有定义的消息不转发。DiscordSRV 的 `UseModernPaperChatEvent` 设为哪个值都有效。
-- Only DiscordSRV's chat forwarding is covered. Other forwarding plugins are not, and neither is DiscordSRV's console
-  channel, which copies the server log with the chat of every channel.
-- 只覆盖 DiscordSRV 的聊天转发。其他转发插件不在内；DiscordSRV 的控制台频道也不在内，它同步服务器日志，包含所有频道的聊天。
+  离开不转发的频道后约 1 秒内，该玩家在其他频道的发言也不转发。无法确定频道，或频道已没有定义的消息不转发。
+  DiscordSRV 的 `UseModernPaperChatEvent` 设为哪个值都有效。
+- Only DiscordSRV's chat forwarding is covered. Other forwarding plugins are not, and neither are DiscordSRV's console
+  channel, which copies the server log with the chat of every channel, and alerts set up in its `alerts.yml` for chat
+  events.
+- 只覆盖 DiscordSRV 的聊天转发。其他转发插件不在内；DiscordSRV 的控制台频道也不在内，它同步服务器日志，包含所有频道的聊天；
+  在它的 `alerts.yml` 里为聊天事件设置的提醒也不在内。
 
 ## [4.0.4] - 2026-12-25
 

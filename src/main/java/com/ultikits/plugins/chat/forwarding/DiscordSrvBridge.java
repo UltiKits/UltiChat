@@ -5,6 +5,7 @@ import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskHandle;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Bukkit;
@@ -34,6 +35,7 @@ public class DiscordSrvBridge implements Listener {
 
     private Plugin connected;
     private DiscordSrvSubscription subscription;
+    private TaskHandle ticking;
 
     public DiscordSrvBridge(UltiToolsPlugin module, SpokenChannels spokenChannels, SpokenChannelListener recorder) {
         this.module = module;
@@ -77,6 +79,7 @@ public class DiscordSrvBridge implements Listener {
         }
         stop();
         spokenChannels.start();
+        ticking = scheduler.global().runRepeating(1, 1, task -> spokenChannels.tick());
         UltiToolsPlugin.getListenerManager().register(module, SpokenChannelListener.class);
         String version = discordSrv.getDescription().getVersion();
         try {
@@ -99,6 +102,10 @@ public class DiscordSrvBridge implements Listener {
         subscription = null;
         connected = null;
         UltiToolsPlugin.getListenerManager().unregister(recorder);
+        if (ticking != null) {
+            ticking.cancel();
+            ticking = null;
+        }
         spokenChannels.stop();
         if (current != null) {
             current.close();

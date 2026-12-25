@@ -31,6 +31,11 @@ public class SpokenChannelListener implements Listener {
         spokenChannels.of(event);
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChatHandled(AsyncChatEvent event) {
+        spokenChannels.handled(event);
+    }
+
     /** Before {@code PlayerChannelListener} removes the assignment. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onQuit(PlayerQuitEvent event) {
