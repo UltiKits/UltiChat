@@ -60,12 +60,15 @@ in this order:
 - A channel's `permission` now also applies to DiscordSRV. Chat in a channel with a `permission` is not forwarded to
   Discord, whoever speaks; DiscordSRV used to forward the chat of every channel. Channels without a `permission`, such
   as `global` and `local`, are forwarded as before, and so is all chat while `channels.enabled` is `false`. The channel
-  is the one the player was in when they spoke. For about one second after a player leaves a channel that is not
-  forwarded, what they say in another channel is not forwarded either. A message whose channel cannot be determined or is
-  no longer defined is not forwarded. This works with either value of DiscordSRV's `UseModernPaperChatEvent`.
+  is the one the player was in when they spoke. When a player switches channels in the same instant, the server may handle
+  the switch first; the message then counts as spoken in the new channel, both in the game and for forwarding. For about
+  one second after a player leaves a channel that is not forwarded, what they say in another channel is not forwarded
+  either. A message whose channel cannot be determined or is no longer defined is not forwarded. This works with either
+  value of DiscordSRV's `UseModernPaperChatEvent`.
 - 频道的 `permission` 现在对 DiscordSRV 也生效。设了 `permission` 的频道，聊天不会转发到 Discord，不论谁发言；
   以前 DiscordSRV 会转发所有频道的聊天。没有 `permission` 的频道（例如 `global`、`local`）照常转发，
   `channels.enabled` 为 `false` 时也全部照常转发。以玩家发言时所在的频道为准；
+  说完在同一瞬间就切换频道时，服务器可能先处理切换，这条消息就按新频道算，游戏内显示和转发都以新频道为准。
   离开不转发的频道后约 1 秒内，该玩家在其他频道的发言也不转发。无法确定频道，或频道已没有定义的消息不转发。
   DiscordSRV 的 `UseModernPaperChatEvent` 设为哪个值都有效。
 - Only DiscordSRV's chat forwarding is covered. Other forwarding plugins are not, and neither are DiscordSRV's console

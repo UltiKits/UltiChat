@@ -133,8 +133,10 @@ receive channel chat.
 - `channels.enabled: false`：全部照常转发。
 - 无法确定消息属于哪个频道，或该频道已没有定义：不转发。
 
-以发言时所在的频道为准，之后退出或重载配置都不影响。离开不转发的频道后约 1 秒内，该玩家在其他频道的发言也不转发；
-这期间每发一条，从那一条起重新计算。游戏内的聊天不受影响。
+以发言时所在的频道为准，之后退出或重载配置都不影响。说完在同一瞬间就切换频道时，服务器可能先处理切换，这条消息就按新频道算，
+游戏内显示和转发都以新频道为准。
+
+离开不转发的频道后约 1 秒内，该玩家在其他频道的发言也不转发；这期间每发一条，从那一条起重新计算。这 1 秒不影响游戏内的聊天。
 
 这只作用于 DiscordSRV 转发的玩家聊天，其他转发插件不受此控制。DiscordSRV 的以下两项功能也不受此控制，请自行检查它们的设置：
 
@@ -150,9 +152,12 @@ Discord. There is nothing to configure:
 - With `channels.enabled: false` everything is forwarded as before.
 - A message whose channel cannot be determined, or whose channel is no longer defined, is not forwarded.
 
-The channel is the one the player was in when they spoke; leaving the server or a reload afterwards does not matter. For
-about one second after a player leaves a channel that is not forwarded, what they say in another channel is not forwarded
-either; each message sent in that time starts the second again. Chat in the game is not affected.
+The channel is the one the player was in when they spoke; leaving the server or a reload afterwards does not matter. When a
+player switches channels in the same instant as they speak, the server may handle the switch first. The message then
+counts as spoken in the new channel, both in the game and for forwarding.
+
+For about one second after a player leaves a channel that is not forwarded, what they say in another channel is not
+forwarded either; each message sent in that time starts the second again. This second does not affect chat in the game.
 
 This covers the player chat that DiscordSRV forwards; other forwarding plugins are not covered. Neither are two other
 features of DiscordSRV, so check their settings yourself:
