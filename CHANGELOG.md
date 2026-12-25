@@ -15,6 +15,8 @@ Requires UltiTools-API 7.8.0 or later.
   the update: a command written as a single value, such as `commands: say hello`, and the commands that come after an
   unquoted item with a colon and a space, such as `- say hi: there`. If such an item is in `response`, the lines after
   it and all commands of that rule now work as well.
+- **Placeholders such as `commands: none` or `commands: no` now run as a command too.** If a rule needs no command,
+  delete its `commands` key.
 
 When updating from a version before 4.0.5, first read each of these changelog sections that is newer than your version,
 in this order:
@@ -35,6 +37,7 @@ in this order:
 - **以前没有执行的控制台命令，升级后可能会开始执行。** 请先通读每条规则的 `commands`。升级后会执行的有：
   写成单个值的命令，例如 `commands: say hello`；以及排在没加引号、带冒号加空格的条目（例如 `- say hi: there`）后面的命令。
   如果这样的条目在 `response` 里，它后面的几行回复和这条规则的全部命令，现在也会生效。
+- **`commands: none`、`commands: no` 这类占位写法，现在也会当作命令执行。** 规则不需要命令时，请删掉 `commands` 这个键。
 
 从 4.0.5 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
 
