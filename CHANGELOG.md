@@ -5,7 +5,43 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.4] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later.
+
+**Check before updating:**
+
+- **Emoji mappings in `config/emojis.yml` without `&r`:** the colour no longer carries on into the text after the emoji.
+  If you left out `&r` so that a mapping coloured the rest of the message, that stops working.
+- **Auto-reply keywords in `config/autoreply.yml` that hold the colour code of a mapping, such as `&c❤`:** they no longer
+  match. Write `❤` instead.
+
+When updating from a version before 4.0.3, first read each of these changelog sections that is newer than your version,
+in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#402---2026-12-24)
+6. [4.0.3](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#403---2026-12-25)
+
+需要 UltiTools-API 7.8.0 或更高版本。
+
+**升级前先检查：**
+
+- **`config/emojis.yml` 里没写 `&r` 的表情映射：** 颜色不再延续到表情后面的文字。
+  如果你以前故意不写 `&r`，让映射给后面的文字上色，升级后不再有这个效果。
+- **`config/autoreply.yml` 里写了映射颜色代码原文的自动回复关键词（例如 `&c❤`）：** 不再匹配，请改写成 `❤`。
+
+从 4.0.3 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#402---2026-12-24)
+6. [4.0.3](https://github.com/UltiKits/UltiChat/blob/v4.0.4/CHANGELOG.md#403---2026-12-25)
 
 ### Fixed
 
