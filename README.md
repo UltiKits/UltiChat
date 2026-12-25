@@ -83,6 +83,11 @@ autoreply:
       permission: ""
 ```
 
+`response` 和 `commands` 里的文字请加引号：不带引号的 `007` 会被 YAML 读成 `7`，`yes` 会读成 `true`，`12:30` 会读成 `750`；
+有不带引号的日期（如 `2026-12-25`）时，整个列表都不会生效，控制台会有警告。
+Put quotes around the texts in `response` and `commands`: YAML reads an unquoted `007` as `7`, `yes` as `true` and
+`12:30` as `750`. An unquoted date, such as `2026-12-25`, drops the whole list, with a warning in the console.
+
 ### 频道示例 / Channel Example
 
 ```yaml

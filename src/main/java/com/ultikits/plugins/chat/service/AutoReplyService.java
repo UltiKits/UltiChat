@@ -136,7 +136,8 @@ public class AutoReplyService {
         if (rule == null) {
             return null;
         }
-        return rule.get("response");
+        Object response = rule.get("response");
+        return response instanceof List<?> list ? texts(list) : response;
     }
 
     /**
@@ -145,16 +146,26 @@ public class AutoReplyService {
      * @param rule the rule map
      * @return list of commands, or empty list if none
      */
-    @SuppressWarnings("unchecked")
     public List<String> getCommands(Map<String, Object> rule) {
         if (rule == null) {
             return Collections.emptyList();
         }
         Object commands = rule.get("commands");
-        if (commands instanceof List) {
-            return (List<String>) commands;
+        if (commands instanceof List<?> list) {
+            return texts(list);
         }
         return Collections.emptyList();
+    }
+
+    /**
+     * YAML loads an unquoted number or yes/no in a list as a number or a boolean; each becomes the text a single
+     * value of that kind already has (UltiKits/UltiChat#109). Every other item stays as it was loaded.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<String> texts(List<?> items) {
+        List<Object> texts = new ArrayList<>(items);
+        texts.replaceAll(item -> item instanceof Number || item instanceof Boolean ? item.toString() : item);
+        return (List<String>) (List<?>) texts;
     }
 
     /**

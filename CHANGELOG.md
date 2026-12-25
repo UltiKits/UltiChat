@@ -9,6 +9,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- An unquoted number or `yes`/`no` in a `response` or `commands` list in `config/autoreply.yml` is now used as its text,
+  and the items after it are sent or run as well. Such an item in `response` used to stop the whole reply, or the lines
+  after it; one in `commands` stopped the commands after it (UltiKits/UltiChat#109). YAML decides what an unquoted value reads as: `007` becomes `7` and `yes` becomes
+  `true`. Put quotes around a value to keep it as written.
+- `config/autoreply.yml` 的 `response` 或 `commands` 列表里，不带引号的数字或 `yes`/`no` 现在按文字使用，后面的条目也照常
+  发送或执行。以前 `response` 里有这样的条目时，整条回复或它后面的几行都不会发出；
+  `commands` 里有这样的条目时，它后面的命令都不会执行（UltiKits/UltiChat#109）。
+  不带引号的值由 YAML 决定读成什么：`007` 会变成 `7`，`yes` 会变成 `true`。想保持原样，请加引号。
 - Colour codes in an emoji mapping, such as `":heart:": "&c❤&r"` in `config/emojis.yml`, now apply for every player who
   may use emoji. Players without `ultichat.color` used to send the raw `&c` with the emoji. Codes a player types still
   need `ultichat.color` (UltiKits/UltiChat#107).
