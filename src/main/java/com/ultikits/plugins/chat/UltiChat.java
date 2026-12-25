@@ -5,6 +5,7 @@ import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.config.RemovedConfigKeys;
+import com.ultikits.plugins.chat.forwarding.DiscordSrvBridge;
 import com.ultikits.plugins.chat.listener.MentionSounds;
 import com.ultikits.plugins.chat.service.AnnouncementService;
 import com.ultikits.plugins.chat.service.ChannelService;
@@ -49,7 +50,15 @@ public class UltiChat extends UltiToolsPlugin {
         warnAboutConfiguration();
         refreshAntiSpamSettings();
         registerPlaceholders();
+        DiscordSrvBridge discordSrv = discordSrvBridge();
+        if (discordSrv != null) {
+            discordSrv.start();
+        }
         return true;
+    }
+
+    private DiscordSrvBridge discordSrvBridge() {
+        return getBeanRegistry() == null ? null : getBeanRegistry().getBean(DiscordSrvBridge.class);
     }
 
     private void registerPlaceholders() {
@@ -62,9 +71,13 @@ public class UltiChat extends UltiToolsPlugin {
         }
     }
 
-    /** Releases the owned expansion; config reloads deliberately keep the same live registration. */
+    /** Releases what other plugins hold of this module; config reloads deliberately keep the same live registrations. */
     @Override
     protected void onUnregister() {
+        DiscordSrvBridge discordSrv = discordSrvBridge();
+        if (discordSrv != null) {
+            discordSrv.stop();
+        }
         if (getBeanRegistry() != null) {
             AnnouncementService announcements = getBeanRegistry().getBean(AnnouncementService.class);
             if (announcements != null) {

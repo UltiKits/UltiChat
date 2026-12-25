@@ -115,7 +115,7 @@ public class ChannelService {
      * Whether a channel definition is open to every player: it exists and sets no {@code permission}
      * (the rule {@link #hasChannelPermission} applies: a missing or empty permission means everyone).
      */
-    private static boolean isOpen(Map<String, Object> def) {
+    public static boolean isOpen(Map<String, Object> def) {
         if (def == null) {
             return false;
         }

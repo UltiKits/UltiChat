@@ -2,6 +2,7 @@ package com.ultikits.plugins.chat.listener;
 
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.config.ChannelConfig;
+import com.ultikits.plugins.chat.forwarding.SpokenChannels;
 import com.ultikits.plugins.chat.service.AntiSpamService;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.service.EmojiService;
@@ -58,6 +59,9 @@ public class ChatListener implements Listener {
     @Autowired
     private Scheduler scheduler;
 
+    @Autowired
+    private SpokenChannels spokenChannels;
+
     public ChatListener(ChatConfig chatConfig, ChannelConfig channelConfig,
                         AntiSpamService antiSpamService, ChannelService channelService,
                         EmojiService emojiService) {
@@ -74,11 +78,15 @@ public class ChatListener implements Listener {
         if (event.isCancelled()) {
             return;
         }
+        // While DiscordSRV is enabled the channel was fixed when the message arrived; null otherwise.
+        SpokenChannels.Spoken spoken = spokenChannels.of(event);
         // World, player and sound access must finish on the server thread before dispatch continues.
         if (Bukkit.isPrimaryThread()) {
-            processChat(event, channelConfig.isEnabled() ? channelService::getPlayerChannel : null);
+            processChat(event, spoken != null ? id -> spoken.channel()
+                    : channelConfig.isEnabled() ? channelService::getPlayerChannel : null);
         } else {
-            var channels = channelConfig.isEnabled() ? channelService.snapshotChannels() : null;
+            Function<UUID, String> channels = spoken != null ? id -> spoken.channel()
+                    : channelConfig.isEnabled() ? channelService.snapshotChannels() : null;
             scheduler.global().supply(() -> {
                 processChat(event, channels);
                 return null;

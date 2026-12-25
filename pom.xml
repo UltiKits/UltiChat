@@ -6,7 +6,7 @@
 
     <groupId>com.ultikits.plugins</groupId>
     <artifactId>UltiChat</artifactId>
-    <version>4.0.4</version>
+    <version>4.0.5</version>
     <packaging>jar</packaging>
 
     <licenses>
@@ -24,6 +24,7 @@
         <paper.version>26.3.build.258-stable</paper.version>
         <lombok.version>1.18.48</lombok.version>
         <placeholderapi.version>2.12.3</placeholderapi.version>
+        <discordsrv.version>1.30.6</discordsrv.version>
         <junit.version>6.1.3</junit.version>
         <mockito.version>5.24.0</mockito.version>
         <assertj.version>3.27.7</assertj.version>
@@ -110,6 +111,13 @@
             <artifactId>ultitools-testkit</artifactId>
             <version>${ultitools.version}</version>
             <scope>test</scope>
+        </dependency>
+        <!-- Last: the plugin JAR carries its own copies of common libraries. -->
+        <dependency>
+            <groupId>com.discordsrv</groupId>
+            <artifactId>discordsrv</artifactId>
+            <version>${discordsrv.version}</version>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
 
@@ -296,6 +304,11 @@
         <repository>
             <id>placeholderapi</id>
             <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
+        </repository>
+        <repository>
+            <id>discordsrv</id>
+            <url>https://nexus.scarsz.me/content/groups/public/</url>
+            <snapshots><enabled>false</enabled></snapshots>
         </repository>
         <repository>
             <id>jitpack.io</id>

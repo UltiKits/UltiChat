@@ -3,6 +3,7 @@ package com.ultikits.plugins.chat.listener;
 import com.ultikits.plugins.chat.UltiChat;
 import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
+import com.ultikits.plugins.chat.forwarding.SpokenChannels;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.utils.ChatTestHelper;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -62,6 +63,7 @@ class ChatListenerTest {
     @Autowired private ChannelConfig channels;
     @Autowired private ChannelService channelService;
     @Autowired private Messages messages;
+    @Autowired private SpokenChannels spokenChannels;
 
     @AfterEach
     void disconnectPlayers(ServerMock server) {
@@ -145,6 +147,7 @@ class ChatListenerTest {
         });
         var listener = new ChatListener(chat, channels, null, channelService, null);
         ChatTestHelper.setField(listener, "scheduler", scheduler);
+        ChatTestHelper.setField(listener, "spokenChannels", spokenChannels);
         grant(server, sender, "ultichat.spam.bypass", true);
         grant(server, sender, "ultichat.emoji", false);
 
