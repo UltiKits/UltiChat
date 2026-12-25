@@ -85,6 +85,8 @@ class UltiChatLanguageCatalogueTest {
                     "chat.defaults.announce.bossbar", "chat.defaults.announce.title", "chat.defaults.announce.subtitle"),
             dynamic("service/ChannelService.java", "key", "Built-in channel labels",
                     "chat.defaults.channel.global", "chat.defaults.channel.local", "chat.defaults.channel.staff"),
+            dynamic("service/ChannelService.java", "key", "Notice to a player moved out of a channel",
+                    "chat.channel.permission.lost", "chat.channel.permission.lost.not.sent"),
             refusalSite(), refusalSite()
     );
 

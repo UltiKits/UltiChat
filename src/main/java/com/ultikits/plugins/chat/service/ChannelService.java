@@ -80,25 +80,30 @@ public class ChannelService {
     }
 
     /**
-     * Moves every player whose tracked channel is no longer defined into the channel
-     * {@link #resolveDefaultChannel} computes, and tells each online one in a single line
+     * Moves every player whose tracked channel is no longer defined into the channel {@link #channelFor}
+     * picks for them, or {@link #resolveDefaultChannel}'s when they are offline or may use none, and
+     * tells each online one in a single line
      * (UltiKits/UltiChat#45). Called after a reload, when a channel may have been removed from
      * {@code channels.channels}: an assignment is otherwise kept as written and points at a channel that
      * does not exist. A player in a defined channel, or already in the fallback, is left alone.
      */
     public void moveFromRemovedChannels() {
         Map<String, Map<String, Object>> defined = config.getChannels();
-        String target = resolveDefaultChannel(config);
+        String fallback = resolveDefaultChannel(config);
         for (Map.Entry<UUID, String> assignment : playerChannels.entrySet()) {
             String current = assignment.getValue();
+            Player player = Bukkit.getPlayer(assignment.getKey());
+            String usable = player == null ? null : channelFor(player);
+            String target = usable == null ? fallback : usable;
             if (isDefined(defined, current) || target.equals(current)) {
                 continue;
             }
             if (!playerChannels.replace(assignment.getKey(), current, target)) {
                 continue;
             }
-            Player player = Bukkit.getPlayer(assignment.getKey());
-            if (player != null) {
+            if (player != null && usable == null) {
+                messages.send(player, messages.key("chat.channel.removed.none.usable"), Arg.string("channel", current));
+            } else if (player != null) {
                 // One pass: a channel name is the operator's own text, shown as written.
                 messages.send(player, messages.key("chat.channel.removed.moved"), Arg.string("channel", current),
                         Arg.component("display", LegacyConfigText.sectionText(getChannelDisplayName(target, player))));
@@ -214,7 +219,9 @@ public class ChannelService {
     }
 
     /**
-     * Filter recipients based on channel rules: same channel, cross-world, and range.
+     * Filter recipients based on channel rules: same channel, its permission, cross-world, and range.
+     * A recipient who no longer holds the channel's permission is moved out of it and told
+     * (UltiKits/UltiChat#105). Call on the server thread.
      *
      * @param sender     the message sender
      * @param recipients all potential recipients
@@ -249,6 +256,10 @@ public class ChannelService {
             // Must be in the same channel
             String recipientChannel = recipient == sender ? senderChannel : getPlayerChannel(recipient.getUniqueId());
             if (!senderChannel.equals(recipientChannel)) {
+                continue;
+            }
+            if (recipient != sender && !mayUse(recipient, senderChannel)) {
+                moveWithoutPermission(recipient, senderChannel, "chat.channel.permission.lost");
                 continue;
             }
 
@@ -290,6 +301,65 @@ public class ChannelService {
             return true;
         }
         return player.hasPermission(permission.toString());
+    }
+
+    /**
+     * The channel {@code player} is placed in on joining, or on losing the permission of their channel
+     * (UltiKits/UltiChat#105): {@link #resolveDefaultChannel}'s, unless it needs a permission the player
+     * lacks; then {@code global} if the player may use it, otherwise the first defined channel in file
+     * order they may use. Call on the server thread.
+     *
+     * @return the channel name, or {@code null} when the player may use none
+     */
+    public String channelFor(Player player) {
+        String fallback = resolveDefaultChannel(config);
+        if (mayUse(player, fallback)) {
+            return fallback;
+        }
+        List<String> available = getAvailableChannels(player);
+        if (available.contains("global")) {
+            return "global";
+        }
+        return available.isEmpty() ? null : available.getFirst();
+    }
+
+    /**
+     * Refuses a message to a channel whose permission the sender does not hold: moves the sender as
+     * {@link #channelFor} says and tells them, once, that the message was not sent. With no channel to
+     * move to, the sender stays and is told they have no permission. Call on the server thread.
+     *
+     * @return true if the message must not be sent
+     */
+    public boolean refuseSending(Player sender, String channel) {
+        if (mayUse(sender, channel)) {
+            return false;
+        }
+        if (!moveWithoutPermission(sender, channel, "chat.channel.permission.lost.not.sent")) {
+            messages.send(sender, messages.key("chat.channel.no.permission"), Arg.string("channel", channel));
+        }
+        return true;
+    }
+
+    /** An undefined channel sets no permission: new players may be placed in one ({@link #resolveDefaultChannel}). */
+    private boolean mayUse(Player player, String channel) {
+        return getChannelDef(channel) == null || hasChannelPermission(player, channel);
+    }
+
+    /** @return false if there is no channel to move the player to */
+    private boolean moveWithoutPermission(Player player, String from, String key) {
+        String target = channelFor(player);
+        if (target == null) {
+            return false;
+        }
+        if (!player.isOnline()) {
+            return true; // quit while the message waited: the assignment is already gone
+        }
+        // A switch made while the message waited for the server thread stands.
+        String now = playerChannels.compute(player.getUniqueId(),
+                (id, current) -> current == null || current.equals(from) ? target : current);
+        messages.send(player, messages.key(key), Arg.string("channel", from),
+                Arg.component("display", LegacyConfigText.sectionText(getChannelDisplayName(now, player))));
+        return true;
     }
 
     /**

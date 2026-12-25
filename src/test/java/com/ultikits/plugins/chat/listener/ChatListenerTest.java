@@ -126,6 +126,8 @@ class ChatListenerTest {
         var sender = player(server, "Sender");
         var staff = player(server, "Anna");
         var global = player(server, "Ann");
+        grant(server, sender, "ultichat.channel.staff", true);
+        grant(server, staff, "ultichat.channel.staff", true);
         channelService.setPlayerChannel(sender.getUniqueId(), "staff");
         channelService.setPlayerChannel(staff.getUniqueId(), "staff");
         var component = Component.text("staff notes");

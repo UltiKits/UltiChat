@@ -110,6 +110,15 @@ channels:
 `chat.format` 和频道格式可用 `{player}`、`{displayname}`、`{message}` 和 `{world}`（发送者所在世界）；`{world}` 无需 PlaceholderAPI。
 `chat.format` and channel formats accept `{player}`, `{displayname}`, `{message}` and `{world}` (the sender's world); `{world}` needs no PlaceholderAPI.
 
+玩家失去所在频道的权限后，在发送消息或本应收到消息时会被移到默认频道，并收到一次提示；正在发送的那条消息不会发出，
+权限恢复后也不会自动换回。默认频道需要该玩家没有的权限时，改用其可用的 `global`，否则用文件中第一个可用的频道
+（进服时，以及所在频道被删除后重载时，同样如此）；没有任何可用频道的玩家不能收发频道消息。
+A player who loses the permission of their channel is moved to the default channel, and told once, when they send a
+message or would receive one. The message being sent is not delivered, and regaining the permission does not move the
+player back. If the default channel needs a permission the player lacks, `global` is used if they may use it, otherwise
+the first channel in the file they may use (also on joining, and on a reload that removes their channel). A player who may use no channel can neither send nor
+receive channel chat.
+
 ## 权限 / Permissions
 
 | 权限 | 说明 |
@@ -120,7 +129,7 @@ channels:
 | `ultichat.emoji` | 使用自定义表情 / Emoji shortcodes |
 | `ultichat.spam.bypass` | 豁免防刷屏 / Bypass anti-spam |
 | `ultichat.autoreply.bypass` | 不触发自动回复 / Bypass auto-reply |
-| 频道的 `permission` 值 / a channel's `permission` value | 加入该频道（如出厂 staff 频道的 `ultichat.channel.staff`）/ Join that channel (e.g. `ultichat.channel.staff` for the shipped staff channel) |
+| 频道的 `permission` 值 / a channel's `permission` value | 加入并使用该频道（如出厂 staff 频道的 `ultichat.channel.staff`）/ Join and use that channel (e.g. `ultichat.channel.staff` for the shipped staff channel) |
 
 @提及没有权限节点，由 `config/chat.yml` 的 `mentions.enabled` 与 `mentions.self-mention` 控制。
 Mentions have no permission node; `mentions.enabled` and `mentions.self-mention` in `config/chat.yml` control them.
@@ -197,11 +206,13 @@ invalid entries. For these unusual file shapes, edit `config/autoreply.yml` your
 - **A null placeholder such as `foo: ~`:** it does not define a usable rule, but `add foo` replies
   `Rule 'foo' already exists.` because the name is present in the file. Replace the placeholder
   with a complete rule, or delete that placeholder entry, reload, then use `add foo` to create it.
-  The refused `add` leaves the placeholder and its comments unchanged.
+  The refused `add` leaves the placeholder and its comments unchanged. `/uchat autoreply list` names
+  such an entry as having no content, and `/uchat autoreply remove foo` deletes it.
 
 手写的不完整或结构异常配置不会被命令自动修复：规则缺少 `keyword:` 行时请手动补上；
 `autoreply.rules` 必须是规则名到规则设置的 YAML 映射（不能写成字符串）；`foo: ~` 占位条目
-仍算文件中已存在的名称，请手动补成完整规则，或删除该占位条目后再用 `add` 创建。
+仍算文件中已存在的名称，请手动补成完整规则，或删除该占位条目后再用 `add` 创建；
+`/uchat autoreply list` 会标明这类条目没有内容，也可以用 `/uchat autoreply remove foo` 删除它。
 编辑后先运行 `/uchat reload`，再继续使用命令；拒绝写入不会覆盖服主的配置。
 
 ### Other limitations / 其他限制

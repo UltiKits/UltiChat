@@ -93,6 +93,11 @@ public class ChatAdminCommands extends BaseCommandExecutor {
         for (Map.Entry<String, Map<String, Object>> entry : rules.entrySet()) {
             String name = entry.getKey();
             Map<String, Object> rule = entry.getValue();
+            if (rule == null) {
+                // An entry without content, such as `foo: ~` (UltiKits/UltiChat#106)
+                messages.send(sender, messages.key("chat.autoreply.list.no.content"), Arg.string("rule", name));
+                continue;
+            }
             Object keyword = rule.get("keyword");
             Object mode = rule.get("mode");
             Object response = rule.get("response");
