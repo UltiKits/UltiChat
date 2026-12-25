@@ -83,6 +83,9 @@ autoreply:
       permission: ""
 ```
 
+`response` 和 `commands` 里的文字请加引号：不带引号的 `007` 会被 YAML 读成 `7`，`yes` 会读成 `true`。
+Put quotes around the texts in `response` and `commands`: YAML reads an unquoted `007` as `7` and `yes` as `true`.
+
 ### 频道示例 / Channel Example
 
 ```yaml
