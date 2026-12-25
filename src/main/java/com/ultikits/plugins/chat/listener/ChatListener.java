@@ -5,6 +5,7 @@ import com.ultikits.plugins.chat.config.ChannelConfig;
 import com.ultikits.plugins.chat.service.AntiSpamService;
 import com.ultikits.plugins.chat.service.ChannelService;
 import com.ultikits.plugins.chat.service.EmojiService;
+import com.ultikits.plugins.chat.text.EmojiText;
 import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.EventListener;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -102,6 +103,14 @@ public class ChatListener implements Listener {
             return;
         }
 
+        // Colour codes the player typed need the permission. Without it they are fixed as text here, before
+        // the owner's emoji mappings, whose colours apply for everyone, join the line (UltiKits/UltiChat#107).
+        String section = String.valueOf(LegacyComponentSerializer.SECTION_CHAR);
+        boolean colored = player.hasPermission("ultichat.color");
+        if (!colored) {
+            message = message.replace(section, EmojiText.LITERAL_SECTION);
+        }
+
         // 2. Emoji replacement
         if (player.hasPermission("ultichat.emoji")) {
             message = emojiService.replaceEmojis(message);
@@ -122,10 +131,7 @@ public class ChatListener implements Listener {
         // 4. Chat format
         Format format = chatConfig.isChatFormatEnabled() ? chatFormat(player, channel) : null;
 
-        // Color codes in message if player has permission
-        String section = String.valueOf(LegacyComponentSerializer.SECTION_CHAR);
-        String prepared = player.hasPermission("ultichat.color")
-                ? LegacyConfigText.sectionTemplate(message) : message.replace(section, LITERAL_SECTION_MARKER);
+        String prepared = colored ? LegacyConfigText.sectionTemplate(message) : message;
 
         // 5. @Mentions
         if (chatConfig.isMentionsEnabled()) {
@@ -134,7 +140,7 @@ public class ChatListener implements Listener {
 
         if (!prepared.equals(original)) {
             event.message(legacyLine(prepared));
-            LegacyChatMessage.remember(event, prepared.replace(LITERAL_SECTION_MARKER, section));
+            LegacyChatMessage.remember(event, EmojiText.plain(prepared));
         } else if (event.message().equals(Component.text(original))) {
             LegacyChatMessage.remember(event, original);
         }
@@ -250,7 +256,7 @@ public class ChatListener implements Listener {
     }
 
     private static Component legacyLine(String line) {
-        return LegacyConfigText.sectionText(line).replaceText(builder -> builder.matchLiteral(LITERAL_SECTION_MARKER)
+        return LegacyConfigText.sectionText(EmojiText.close(line)).replaceText(builder -> builder.matchLiteral(EmojiText.LITERAL_SECTION)
                 .replacement(String.valueOf(LegacyComponentSerializer.SECTION_CHAR)));
     }
 
@@ -262,7 +268,6 @@ public class ChatListener implements Listener {
     private static final String WORLD_MARKER = "\u0000world\u0000";
     private static final String SOURCE_NAME_MARKER = "\u0000source-displayname\u0000";
     private static final String MESSAGE_MARKER = "\u0000source-message\u0000";
-    private static final String LITERAL_SECTION_MARKER = "\u0000literal-section\u0000";
     private static final Pattern TEMPLATE_TOKENS = Pattern.compile("%[12]\\$s|%[^%\\s_]+_[^%]*%");
     private static final Pattern FORMAT_SLOTS = Pattern.compile(MESSAGE_MARKER + "|" + DISPLAY_NAME_MARKER + "|" + WORLD_MARKER);
     private static final Pattern COMPONENT_SLOTS = Pattern.compile(SOURCE_NAME_MARKER + "|" + MESSAGE_MARKER);

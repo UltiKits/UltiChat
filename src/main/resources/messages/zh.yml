@@ -107,7 +107,7 @@ chat.config.comment.anti.spam.auto.mute.threshold: "滚动窗口内触发禁言�
 chat.config.comment.anti.spam.auto.mute.window: "滚动计数窗口（秒，含边界）"
 chat.config.comment.anti.spam.auto.mute.duration: "固定临时禁言时长（秒）；禁言中的尝试不延长时长"
 chat.config.comment.emojis.enabled: "启用表情符号"
-chat.config.comment.emojis.mappings: "表情符号映射"
+chat.config.comment.emojis.mappings: "表情符号映射；值里可写颜色代码（如 &c），颜色只作用于表情本身"
 chat.defaults.autoreply.server.ip: "服务器地址：play.example.com"
 chat.defaults.autoreply.rules.info: "请输入 /rules 查看服务器规则。"
 chat.defaults.join: "<green>[+] <yellow><player> <gray>加入了服务器"

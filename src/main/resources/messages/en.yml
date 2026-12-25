@@ -125,4 +125,4 @@ chat.config.comment.anti.spam.auto.mute.threshold: "Refusals needed within the r
 chat.config.comment.anti.spam.auto.mute.window: "Rolling refusal window in seconds (inclusive boundary)"
 chat.config.comment.anti.spam.auto.mute.duration: "Fixed temporary mute duration in seconds; attempts do not extend it"
 chat.config.comment.emojis.enabled: "Enable emoji shortcodes"
-chat.config.comment.emojis.mappings: "Emoji shortcode mappings"
+chat.config.comment.emojis.mappings: "Emoji shortcode mappings; a value may hold colour codes (such as &c), which colour only the emoji"

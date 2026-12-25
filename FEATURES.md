@@ -191,6 +191,10 @@ sound (if enabled). Each sub-behaviour's own config toggle is catalogued at key 
 convention, and its own config-per-file checklist row (`ultichat.config.chat-yml`) is what actually
 exercises each toggle independently.
 
+Colour codes in an emoji mapping are applied whether or not the sender holds `ultichat.color`; codes the sender
+types need that permission. A mapping's colour and style end with the emoji, and the text after it returns to the
+colour and style it had before, whether those came from the chat format, a mention or the sender's own codes.
+
 Queued chat uses the sender’s channel at enqueue time for both recipient filtering and the channel label, even if the sender switches channels or leaves before delivery.
 
 Paper dispatches the legacy event first. A legacy forwarding listener can see messages before
@@ -391,4 +395,4 @@ either an example rule's keyword or response makes the whole rule custom.
 | ultichat.config.chat.mentions.self-mention | Whether a player mentioning their own name counts as a mention (highlight + sound) | config | `config/chat.yml: mentions.self-mention (default: false)` | n/a | n/a | admin | none | ChatListener#processMentions |
 | ultichat.config.chat.mentions.sound | The sound played to a mentioned player. An empty value plays no sound. Paper registry names and legacy sound aliases are supported. An unrecognised name plays the default sound instead and is named in one WARNING at module enable and on every reload (file, key, value, the default used) | config | `config/chat.yml: mentions.sound (default: ENTITY_EXPERIENCE_ORB_PICKUP)` | n/a | n/a | admin | brief | ChatListener#playMentionSound, UltiChat#warnAboutUnusableValues |
 | ultichat.config.emojis.emojis.enabled | Enable emoji-shortcode substitution in chat messages (permission-gated by `ultichat.emoji`) | config | `config/emojis.yml: emojis.enabled (default: true)` | n/a | n/a | admin | brief | EmojiService#replaceEmojis |
-| ultichat.config.emojis.emojis.mappings | Shortcode-to-Unicode mapping table (default 4 entries: `:heart:`, `:star:`, `:smile:`, `:sword:`); additional mappings may be added by hand | config | `config/emojis.yml: emojis.mappings (default: 4 entries)` | n/a | n/a | admin | none | EmojiService#replaceEmojis |
+| ultichat.config.emojis.emojis.mappings | Shortcode-to-text mapping table (default 4 entries: `:heart:`, `:star:`, `:smile:`, `:sword:`); additional mappings may be added by hand. A value may hold the colour codes a holder of `ultichat.color` may type; they apply for every sender who may use emoji and colour only the emoji | config | `config/emojis.yml: emojis.mappings (default: 4 entries)` | n/a | n/a | admin | none | EmojiService#replaceEmojis, EmojiText |
