@@ -197,11 +197,13 @@ invalid entries. For these unusual file shapes, edit `config/autoreply.yml` your
 - **A null placeholder such as `foo: ~`:** it does not define a usable rule, but `add foo` replies
   `Rule 'foo' already exists.` because the name is present in the file. Replace the placeholder
   with a complete rule, or delete that placeholder entry, reload, then use `add foo` to create it.
-  The refused `add` leaves the placeholder and its comments unchanged.
+  The refused `add` leaves the placeholder and its comments unchanged. `/uchat autoreply list` names
+  such an entry as having no content, and `/uchat autoreply remove foo` deletes it.
 
 手写的不完整或结构异常配置不会被命令自动修复：规则缺少 `keyword:` 行时请手动补上；
 `autoreply.rules` 必须是规则名到规则设置的 YAML 映射（不能写成字符串）；`foo: ~` 占位条目
-仍算文件中已存在的名称，请手动补成完整规则，或删除该占位条目后再用 `add` 创建。
+仍算文件中已存在的名称，请手动补成完整规则，或删除该占位条目后再用 `add` 创建；
+`/uchat autoreply list` 会标明这类条目没有内容，也可以用 `/uchat autoreply remove foo` 删除它。
 编辑后先运行 `/uchat reload`，再继续使用命令；拒绝写入不会覆盖服主的配置。
 
 ### Other limitations / 其他限制

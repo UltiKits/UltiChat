@@ -152,6 +152,9 @@ public class AutoReplyListener implements Listener {
             @SuppressWarnings("unchecked")
             List<String> lines = (List<String>) response;
             for (String line : lines) {
+                if (line == null) {
+                    continue; // a list item without content (UltiKits/UltiChat#106)
+                }
                 player.sendMessage(formatMessage(line, player));
             }
         } else if (response != null) {
@@ -165,6 +168,9 @@ public class AutoReplyListener implements Listener {
         }
         scheduler.global().run(() -> {
             for (String cmd : commands) {
+                if (cmd == null) {
+                    continue; // a list item without content (UltiKits/UltiChat#106)
+                }
                 String formatted = cmd.replace("{player}", player.getName());
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formatted);
             }

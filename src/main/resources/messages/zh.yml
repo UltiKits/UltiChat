@@ -11,6 +11,7 @@ chat.log.autoreply.not.saved.refused: "自动回复规则 '<rule>' 未保存，�
 chat.autoreply.not.applied: "<red>对规则 '<rule>' 的更改未生效：保存时面板替换了自动回复规则。请重新执行该命令。"
 chat.autoreply.list.header: "<gold>===== 自动回复规则 ====="
 chat.autoreply.list.entry: "<gray>- <white><rule> <gray>-> <white><keyword> <gray>[<mode>] <gray>=> <white><response>"
+chat.autoreply.list.no.content: "<gray>- <white><rule> <gray>-> <red>在 config/autoreply.yml 中没有内容，该规则不会触发"
 chat.autoreply.list.empty: "<gray>没有配置自动回复规则。"
 chat.channel.switched: "<green>已切换到频道: <display>"
 chat.channel.no.permission: "<red>你没有频道 <channel> 的权限。"

@@ -11,6 +11,7 @@ chat.log.autoreply.not.saved.refused: "Auto-reply rule '<rule>' was not saved; t
 chat.autoreply.not.applied: "<red>The change to rule '<rule>' did not take effect: the panel replaced the auto-reply rules while it was being saved. Run the command again."
 chat.autoreply.list.header: "<gold>===== Auto-Reply Rules ====="
 chat.autoreply.list.entry: "<gray>- <white><rule> <gray>-> <white><keyword> <gray>[<mode>] <gray>=> <white><response>"
+chat.autoreply.list.no.content: "<gray>- <white><rule> <gray>-> <red>no content in config/autoreply.yml, so this rule never replies"
 chat.autoreply.list.empty: "<gray>No auto-reply rules configured."
 chat.channel.switched: "<green>Switched to channel: <display>"
 chat.channel.no.permission: "<red>You don't have permission for channel <channel>."

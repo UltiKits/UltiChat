@@ -109,6 +109,36 @@ class ChatAdminCommandsTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"foo: ~", "foo:"})
+    void anEntryWithoutContentIsNamedAndTheOtherRulesAreStillListed(String entry, ServerMock server) throws Exception {
+        String edited = "autoreply:\n  enabled: true\n  cooldown: 10\n  rules:\n    " + entry
+                + "\n    last:\n      keyword: later\n      response: Still listed\n";
+        Files.writeString(rulesPath, edited);
+        run(server, "reload");
+        reply("chat.config.reloaded");
+        assertThat(replies.getRules()).as("control: the entry is loaded without content").containsEntry("foo", null);
+
+        run(server, "autoreply list");
+        reply("chat.autoreply.list.header");
+        reply("chat.autoreply.list.no.content", Arg.string("rule", "foo"));
+        reply("chat.autoreply.list.entry", Arg.string("rule", "last"),
+                Arg.component("keyword", LegacyConfigText.text("later")), Arg.string("mode", "contains"),
+                Arg.component("response", LegacyConfigText.text("Still listed")));
+        assertThat(operator.nextComponentMessage()).isNull();
+
+        run(server, "autoreply add foo hi");
+        reply("chat.autoreply.exists", Arg.string("rule", "foo"));
+        run(server, "autoreply setkeyword foo hi");
+        reply("chat.autoreply.not.found", Arg.string("rule", "foo"));
+        assertThat(Files.readString(rulesPath)).isEqualTo(edited);
+        run(server, "autoreply remove foo");
+        reply("chat.autoreply.removed", Arg.string("rule", "foo"));
+        run(server, "reload");
+        reply("chat.config.reloaded");
+        assertThat(replies.getRules()).containsOnlyKeys("last");
+    }
+
     @Test
     void handAddedRuleIsNotOverwrittenAndHandDeletedRuleIsNotRecreated(ServerMock server) throws Exception {
         Path path = rulesPath;

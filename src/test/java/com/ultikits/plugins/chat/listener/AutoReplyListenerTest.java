@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.enabled", value = "false"),
         @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.cooldown", value = "5"),
         @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.rules",
-                value = "{rules-info: {keyword: rules}, greeting: {keyword: hello, response: ['&aHi {player}', '&bSecond line'], permission: test.reply, commands: ['replyprobe {player}']}, silent: {keyword: quiet, mode: exact}}")
+                value = "{rules-info: {keyword: rules}, greeting: {keyword: hello, response: ['&aHi {player}', '&bSecond line'], permission: test.reply, commands: ['replyprobe {player}']}, silent: {keyword: quiet, mode: exact}, gaps: {keyword: gaps, response: [~, 'First', ~, 'Last'], commands: [~, 'gapprobe {player}']}}")
 })
 class AutoReplyListenerTest {
     @Autowired private AutoReplyConfig config;
@@ -84,6 +84,28 @@ class AutoReplyListenerTest {
         assertThat(AutoReplyListener.LAST_REPLY_TIME).isEmpty();
         fire(server, sender, "quiet", sender);
         assertThat(sender.nextComponentMessage()).isNull();
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
+    }
+
+    @Test
+    void itemsWithoutContentInAResponseOrCommandListAreSkipped(ServerMock server) {
+        assertThat((List<?>) config.getRules().get("gaps").get("response")).as("control: the empty items are loaded")
+                .hasSize(4).containsNull();
+        var sender = player(server, "Tester");
+        var arguments = new ArrayList<String>();
+        server.getCommandMap().register("test", new Command("gapprobe") {
+            @Override
+            public boolean execute(CommandSender source, String label, String[] args) {
+                arguments.addAll(List.of(args));
+                return true;
+            }
+        });
+        fire(server, sender, "gaps", sender);
+        assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("First"));
+        assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("Last"));
+        assertThat(sender.nextComponentMessage()).isNull();
+        new TestTime(server).advanceTicks(1);
+        assertThat(arguments).containsExactly("Tester");
         assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
     }
 

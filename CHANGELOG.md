@@ -5,6 +5,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- `/uchat autoreply list` no longer stops at an entry without content in `config/autoreply.yml`, such as `foo: ~`.
+  It names the entry as having no content and lists the rules after it.
+- `config/autoreply.yml` 里有空条目（例如 `foo: ~`）时，`/uchat autoreply list` 不再中断：
+  会标明该条目没有内容，并继续列出后面的规则。
+- An empty item in a rule's `response` or `commands` list is skipped. It used to stop the rest of the reply or of
+  the commands.
+- 规则的 `response` 或 `commands` 列表里的空项现在会被跳过，不再让后面的回复或命令中断。
+
 ## [4.0.2] - 2026-12-24
 
 ### Fixed
