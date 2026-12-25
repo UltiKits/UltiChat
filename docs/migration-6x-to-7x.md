@@ -6,7 +6,7 @@ Custom values in `lang/en.json` and `lang/zh.json` are not imported. Copy each m
 
 ### Chat forwarding
 
-UltiChat listens only to Paper's `AsyncChatEvent`. Paper dispatches `AsyncPlayerChatEvent` first: even a legacy `MONITOR` listener can read a message before UltiChat blocks it. Configure DiscordSRV with `UseModernPaperChatEvent: true` so it uses the modern event and honours cancellation there. A forwarding plugin that does not support the modern event is not compatible with this upgrade.
+UltiChat listens only to Paper's `AsyncChatEvent`. Paper dispatches `AsyncPlayerChatEvent` first: even a legacy `MONITOR` listener can read a message before UltiChat blocks it. Configure DiscordSRV with `UseModernPaperChatEvent: true` so it uses the modern event and honours cancellation there. Since 4.0.5 a channel's `permission` also decides whether DiscordSRV forwards its chat, with either value of that setting; see [DiscordSRV](../README.md#discordsrv). A forwarding plugin that does not support the modern event is not compatible with this upgrade.
 
 ### Built-in configuration text
 

@@ -6,4 +6,4 @@ api-version: 780
 source-language: zh
 identify-string: ultichat
 authors: [ wisdomme ]
-softdepend: [ PlaceholderAPI ]
+softdepend: [ PlaceholderAPI, DiscordSRV ]

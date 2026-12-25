@@ -16,9 +16,9 @@ Standalone chat module extracted from UltiEssentials with 8 features: auto-reply
 
 Back up the module JAR and configuration before upgrading. Existing configuration still accepts `&` colours and legacy mention sound names. Custom `lang/` entries are not imported automatically: use the [message key table](docs/migration-6x-to-7x.md) to copy your customised entries to `plugins/UltiTools/pluginConfig/UltiTools-Chat/messages/<locale>.yml` and convert them to MiniMessage. Restart after replacing the JAR; use `/ul reload UltiTools-Chat` when editing message overrides.
 
-UltiChat handles chat only on Paper's `AsyncChatEvent`. Paper dispatches the legacy `AsyncPlayerChatEvent` first, so legacy forwarding plugins can read a message before UltiChat's anti-spam check blocks it. Set `UseModernPaperChatEvent: true` in DiscordSRV. Forwarders that do not support the modern event are incompatible.
+UltiChat handles chat only on Paper's `AsyncChatEvent`. Paper dispatches the legacy `AsyncPlayerChatEvent` first, so legacy forwarding plugins can read a message before UltiChat's anti-spam check blocks it. Set `UseModernPaperChatEvent: true` in DiscordSRV so that it does not forward blocked messages; [channel permissions](#discordsrv) apply with either setting. Forwarders that do not support the modern event are incompatible.
 
-UltiChat 仅处理 Paper 的 `AsyncChatEvent`。Paper 先派发旧版 `AsyncPlayerChatEvent`，监听旧事件的转发插件可能在 UltiChat 拦截刷屏消息前读到它。DiscordSRV 须设置 `UseModernPaperChatEvent: true`；不支持现代聊天事件的转发插件不兼容。
+UltiChat 仅处理 Paper 的 `AsyncChatEvent`。Paper 先派发旧版 `AsyncPlayerChatEvent`，监听旧事件的转发插件可能在 UltiChat 拦截刷屏消息前读到它。请在 DiscordSRV 设置 `UseModernPaperChatEvent: true`，它才不会转发被拦截的消息；[频道权限](#discordsrv)在两种设置下都生效。不支持现代聊天事件的转发插件不兼容。
 
 Built-in texts display in each recipient's language without rewriting your settings. The two example auto-replies accept both English and Chinese keywords under `language: auto`; a fixed language accepts only its own keywords. If you edit either the keyword or response, the whole rule uses the values you set.
 
@@ -123,6 +123,32 @@ message or would receive one. The message being sent is not delivered, and regai
 player back. If the default channel needs a permission the player lacks, `global` is used if they may use it, otherwise
 the first channel in the file they may use (also on joining, and on a reload that removes their channel). A player who may use no channel can neither send nor
 receive channel chat.
+
+#### DiscordSRV
+
+安装 DiscordSRV（1.26.0 或更高的 1.x 版本）时，频道的 `permission` 也决定聊天是否转发到 Discord，无需另外设置：
+
+- 频道设了 `permission`（如出厂的 `staff`）：不转发，不论谁发言。
+- 频道没有 `permission` 或留空（如出厂的 `global`、`local`）：照常转发。想继续转发某个频道，请去掉它的 `permission`。
+- `channels.enabled: false`：全部照常转发。
+- 无法确定消息属于哪个频道，或该频道已没有定义：不转发。
+
+以发言时所在的频道为准，之后切换频道、退出或重载配置都不影响。这只作用于 DiscordSRV 转发的玩家聊天，其他转发插件不受此控制。
+DiscordSRV 的控制台频道也不受此控制：它同步服务器日志，日志里有所有频道的聊天，请只对可以阅读全部频道的人开放。
+
+With DiscordSRV installed (1.26.0 or later, 1.x), a channel's `permission` also decides whether its chat is forwarded to
+Discord. There is nothing to configure:
+
+- A channel with a `permission`, such as the shipped `staff`, is not forwarded, whoever speaks.
+- A channel without one, or with an empty one, such as the shipped `global` and `local`, is forwarded as before. To keep
+  forwarding a channel, remove its `permission`.
+- With `channels.enabled: false` everything is forwarded as before.
+- A message whose channel cannot be determined, or whose channel is no longer defined, is not forwarded.
+
+The channel is the one the player was in when they spoke; switching channels, leaving or a reload afterwards does not
+matter. This covers the player chat that DiscordSRV forwards; other forwarding plugins are not covered. Neither is
+DiscordSRV's console channel: it copies the server log, which holds the chat of every channel, so open it only to people
+who may read them all.
 
 ## 权限 / Permissions
 

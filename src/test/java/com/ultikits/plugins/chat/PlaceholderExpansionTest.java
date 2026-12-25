@@ -263,8 +263,8 @@ class PlaceholderExpansionTest {
 
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("me.clip.placeholderapi.")) {
-                    throw new ClassNotFoundException("PAPI deliberately absent");
+                if (name.startsWith("me.clip.placeholderapi.") || name.startsWith("github.scarsz.")) {
+                    throw new ClassNotFoundException("optional plugin deliberately absent");
                 }
                 if (name.startsWith("com.ultikits.plugins.")) {
                     attempted.add(name);
@@ -282,7 +282,8 @@ class PlaceholderExpansionTest {
             new com.ultikits.ultitools.context.ComponentScanner(container)
                     .scanPackage(UltiChat.class.getPackage().getName());
             assertThat(attempted).contains("com.ultikits.plugins.chat.listener.ChatListener")
-                    .doesNotContain(EXPANSION);
+                    .contains("com.ultikits.plugins.chat.forwarding.DiscordSrvBridge")
+                    .doesNotContain(EXPANSION, "com.ultikits.plugins.discordsrv.chat.DiscordSrvSubscriber");
             assertThat(loader.loadClass(UltiChat.class.getName()).getClassLoader()).isSameAs(loader);
         }
     }
