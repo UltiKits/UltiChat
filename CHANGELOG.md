@@ -5,6 +5,73 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [4.0.6] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later.
+
+**Check before updating, if you wrote auto-reply rules in `config/autoreply.yml`:**
+
+- **Console commands that never ran may start to run.** Read through the `commands` of every rule first. These run after
+  the update: a command written as a single value, such as `commands: say hello`, and the commands that come after an
+  unquoted item with a colon and a space, such as `- say hi: there`. If such an item is in `response`, the lines after
+  it and all commands of that rule now work as well.
+
+When updating from a version before 4.0.5, first read each of these changelog sections that is newer than your version,
+in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#402---2026-12-24)
+6. [4.0.3](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#403---2026-12-25)
+7. [4.0.4](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#404---2026-12-25)
+8. [4.0.5](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#405---2026-12-25)
+
+需要 UltiTools-API 7.8.0 或更高版本。
+
+**在 `config/autoreply.yml` 里写过自动回复规则的服务器，升级前先检查：**
+
+- **以前没有执行的控制台命令，升级后可能会开始执行。** 请先通读每条规则的 `commands`。升级后会执行的有：
+  写成单个值的命令，例如 `commands: say hello`；以及排在没加引号、带冒号加空格的条目（例如 `- say hi: there`）后面的命令。
+  如果这样的条目在 `response` 里，它后面的几行回复和这条规则的全部命令，现在也会生效。
+
+从 4.0.5 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#402---2026-12-24)
+6. [4.0.3](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#403---2026-12-25)
+7. [4.0.4](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#404---2026-12-25)
+8. [4.0.5](https://github.com/UltiKits/UltiChat/blob/v4.0.6/CHANGELOG.md#405---2026-12-25)
+
+### Fixed
+
+- An item in a `response` or `commands` list in `config/autoreply.yml` that YAML does not read as text, such as the
+  unquoted `- say hi: there`, no longer stops the items after it. Only that item is skipped. In `response` it also used
+  to stop the rule's commands and its cooldown (UltiKits/UltiChat#116).
+- `config/autoreply.yml` 的 `response` 或 `commands` 列表里，没有被 YAML 读成文字的条目（例如没加引号的
+  `- say hi: there`）不再让后面的条目中断，只跳过这一条。以前它在 `response` 里时，
+  这条规则的命令也不执行，冷却也不生效（UltiKits/UltiChat#116）。
+- The console now names every skipped item at startup and on every reload: the file, the rule, the key and the position in
+  the list. `/uchat reload` lists the same places as `ignored`. To have the text sent or run, put quotes around it:
+  `- "say hi: there"`.
+- 启动和每次重载时，控制台会写明每个被跳过的条目：文件、规则、键和列表里的第几条；
+  `/uchat reload` 也会以“已忽略”列出这些位置。想让这段文字发送或执行，请加上引号：`- "say hi: there"`。
+- `commands` with a single value instead of a list, such as `commands: say hello`, now runs that command once. It used to
+  be ignored without a message (UltiKits/UltiChat#117).
+- `commands` 只写一个值而不是列表时（例如 `commands: say hello`），现在会执行一次这条命令；
+  以前会被忽略，也没有提示（UltiKits/UltiChat#117）。
+
+### Changed
+
+- If the whole value of `response` is a key and a value, such as `response:` with `Note: hi` below it, players no longer
+  receive `{Note=hi}`. Nothing is sent, and the console names the rule.
+- 如果 `response` 的值整个是键值对（例如 `response:` 下面写着 `Note: hi`），玩家不再收到 `{Note=hi}`；
+  现在不发送任何内容，控制台会写明是哪条规则。
+
 ## [4.0.5] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later.

@@ -1,8 +1,10 @@
 package com.ultikits.plugins.chat.listener;
 
 import com.ultikits.plugins.chat.UltiChat;
+import com.ultikits.plugins.chat.config.AnnouncementConfig;
 import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
+import com.ultikits.plugins.chat.service.AutoReplyService;
 import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
@@ -15,13 +17,17 @@ import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static com.ultikits.plugins.chat.listener.ChatListenerTest.event;
 import static com.ultikits.plugins.chat.listener.ChatListenerTest.fire;
@@ -31,14 +37,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @UltiToolsTest(value = UltiChat.class, config = {
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.enabled", value = "false"),
+        @ConfigOverride(module = UltiChat.class, entity = AnnouncementConfig.class, key = "announcements.chat.enabled", value = "false"),
         @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.cooldown", value = "5"),
         @ConfigOverride(module = UltiChat.class, entity = AutoReplyConfig.class, key = "autoreply.rules",
                 value = "{rules-info: {keyword: rules}, greeting: {keyword: hello, response: ['&aHi {player}', '&bSecond line'], permission: test.reply, commands: ['replyprobe {player}']}, silent: {keyword: quiet, mode: exact}, gaps: {keyword: gaps, response: [~, 'First', ~, 'Last'], commands: [~, 'gapprobe {player}']}, "
                 + "numbers: {keyword: numbers, response: ['First', 1, 1.0, 007, yes, 12345678901, '007', 'Last']}, "
-                + "steps: {keyword: steps, response: 'Running', commands: ['stepprobe a', 12, true, 'stepprobe b']}}")
+                + "steps: {keyword: steps, response: 'Running', commands: ['stepprobe a', 12, true, 'stepprobe b']}, "
+                + "colonmiddle: {keyword: middlecolon, response: [First, {Note: hi}, [nested], Last], commands: ['probe a', {probe hi: there}, [probe c], 'probe b']}, "
+                + "colonfirst: {keyword: firstcolon, response: [{Note: hi}, Last], commands: ['probe a']}, "
+                + "colonwhole: {keyword: wholecolon, response: {Note: hi}, commands: {probe hi: there}}, "
+                + "single: {keyword: onevalue, response: Running, commands: '  probe {player}  '}, "
+                + "singlelines: {keyword: twolines, response: Running, commands: \"probe a\\nprobe b\\n\"}, "
+                + "singlenumber: {keyword: onenumber, response: 5, commands: 12}, "
+                + "singleyes: {keyword: oneyes, response: Running, commands: yes}, "
+                + "blank: {keyword: novalue, response: Running, commands: '   '}}")
 })
 class AutoReplyListenerTest {
     @Autowired private AutoReplyConfig config;
+    @Autowired private AutoReplyService autoReplyService;
 
     @BeforeEach
     @AfterEach
@@ -141,6 +157,81 @@ class AutoReplyListenerTest {
         assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("Running"));
         new TestTime(server).advanceTicks(1);
         assertThat(ran).containsExactly("stepprobea", "12", "true", "stepprobeb");
+    }
+
+    /** Sends {@code message}, runs the next tick and returns every {@code probe}, {@code 12} or {@code true} command run. */
+    private List<String> commandsRunBy(ServerMock server, PlayerMock sender, String message) {
+        var ran = new ArrayList<String>();
+        for (String name : List.of("probe", "12", "true")) {
+            var command = new Command(name) {
+                @Override
+                public boolean execute(CommandSender source, String label, String[] args) {
+                    assertThat(source).isSameAs(server.getConsoleSender());
+                    ran.add(String.join(" ", name, String.join(" ", args)).strip());
+                    return true;
+                }
+            };
+            server.getCommandMap().getKnownCommands().put(name, command);
+        }
+        fire(server, sender, message, sender);
+        new TestTime(server).advanceTicks(1);
+        List.of("probe", "12", "true").forEach(server.getCommandMap().getKnownCommands()::remove);
+        return ran;
+    }
+
+    private static List<Component> received(PlayerMock player) {
+        var lines = new ArrayList<Component>();
+        for (Component line = player.nextComponentMessage(); line != null; line = player.nextComponentMessage()) {
+            lines.add(line);
+        }
+        return lines;
+    }
+
+    /** Unquoted {@code Note: hi} is a map in YAML, not text; it must not stop the items after it (UltiKits/UltiChat#116). */
+    @ParameterizedTest
+    @CsvSource({"middlecolon, First|Last, probe a|probe b", "firstcolon, Last, probe a"})
+    void itemsThatAreNotTextAreSkippedAndTheRestIsSentAndRun(String message, String lines, String commands,
+                                                           ServerMock server) {
+        assertThat((List<?>) config.getRules().get("colonmiddle").get("commands")).as("control: loaded as a map")
+                .hasAtLeastOneElementOfType(Map.class);
+        var sender = player(server, "Tester");
+        assertThat(commandsRunBy(server, sender, message)).containsExactly(commands.split("\\|"));
+        assertThat(received(sender)).containsExactlyElementsOf(
+                Stream.of(lines.split("\\|")).map(LegacyConfigText::text).toList());
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
+        assertThat(commandsRunBy(server, sender, message)).as("on cooldown").isEmpty();
+        assertThat(received(sender)).as("on cooldown").isEmpty();
+    }
+
+    @Test
+    void aValueThatIsAMapIsNeitherSentNorRun(ServerMock server) {
+        var sender = player(server, "Tester");
+        assertThat(commandsRunBy(server, sender, "wholecolon")).isEmpty();
+        assertThat(received(sender)).isEmpty();
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
+    }
+
+    /** A single value in {@code commands} runs as one command, as one in {@code response} is sent (UltiKits/UltiChat#117). */
+    @ParameterizedTest
+    @CsvSource({"onevalue, probe Tester, Running", "onenumber, 12, 5", "oneyes, true, Running"})
+    void aSingleValueInCommandsRunsOnce(String message, String command, String line, ServerMock server) {
+        var sender = player(server, "Tester");
+        assertThat(commandsRunBy(server, sender, message)).containsExactly(command);
+        assertThat(received(sender)).containsExactly(LegacyConfigText.text(line));
+    }
+
+    @Test
+    void aSingleValueWithTwoLinesIsStillOneCommand(ServerMock server) {
+        var dispatched = autoReplyService.getCommands(config.getRules().get("singlelines"));
+        assertThat(dispatched).containsExactly("probe a\nprobe b");
+    }
+
+    @Test
+    void aBlankSingleValueInCommandsRunsNothing(ServerMock server) {
+        assertThat(autoReplyService.getCommands(config.getRules().get("blank"))).isEmpty();
+        var sender = player(server, "Tester");
+        assertThat(commandsRunBy(server, sender, "novalue")).isEmpty();
+        assertThat(received(sender)).containsExactly(LegacyConfigText.text("Running"));
     }
 
     @Test
