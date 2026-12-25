@@ -110,6 +110,15 @@ channels:
 `chat.format` 和频道格式可用 `{player}`、`{displayname}`、`{message}` 和 `{world}`（发送者所在世界）；`{world}` 无需 PlaceholderAPI。
 `chat.format` and channel formats accept `{player}`, `{displayname}`, `{message}` and `{world}` (the sender's world); `{world}` needs no PlaceholderAPI.
 
+玩家失去所在频道的权限后，在发送消息或本应收到消息时会被移到默认频道，并收到一次提示；正在发送的那条消息不会发出，
+权限恢复后也不会自动换回。默认频道需要该玩家没有的权限时，改用其可用的 `global`，否则用文件中第一个可用的频道
+（进服时同样如此）；没有任何可用频道的玩家不能收发频道消息。
+A player who loses the permission of their channel is moved to the default channel, and told once, when they send a
+message or would receive one. The message being sent is not delivered, and regaining the permission does not move the
+player back. If the default channel needs a permission the player lacks, `global` is used if they may use it, otherwise
+the first channel in the file they may use (also on joining). A player who may use no channel can neither send nor
+receive channel chat.
+
 ## 权限 / Permissions
 
 | 权限 | 说明 |
@@ -120,7 +129,7 @@ channels:
 | `ultichat.emoji` | 使用自定义表情 / Emoji shortcodes |
 | `ultichat.spam.bypass` | 豁免防刷屏 / Bypass anti-spam |
 | `ultichat.autoreply.bypass` | 不触发自动回复 / Bypass auto-reply |
-| 频道的 `permission` 值 / a channel's `permission` value | 加入该频道（如出厂 staff 频道的 `ultichat.channel.staff`）/ Join that channel (e.g. `ultichat.channel.staff` for the shipped staff channel) |
+| 频道的 `permission` 值 / a channel's `permission` value | 加入并使用该频道（如出厂 staff 频道的 `ultichat.channel.staff`）/ Join and use that channel (e.g. `ultichat.channel.staff` for the shipped staff channel) |
 
 @提及没有权限节点，由 `config/chat.yml` 的 `mentions.enabled` 与 `mentions.self-mention` 控制。
 Mentions have no permission node; `mentions.enabled` and `mentions.self-mention` in `config/chat.yml` control them.

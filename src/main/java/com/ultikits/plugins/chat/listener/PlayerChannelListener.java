@@ -36,9 +36,10 @@ public class PlayerChannelListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onPlayerJoin(PlayerJoinEvent event) {
+        String channel = channelService.channelFor(event.getPlayer());
         channelService.setPlayerChannel(
                 event.getPlayer().getUniqueId(),
-                ChannelService.resolveDefaultChannel(channelConfig)
+                channel != null ? channel : ChannelService.resolveDefaultChannel(channelConfig)
         );
     }
 

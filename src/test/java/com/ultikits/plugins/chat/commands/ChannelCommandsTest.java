@@ -174,6 +174,11 @@ class ChannelCommandsTest {
         }
 
         @Override
+        public String channelFor(Player player) {
+            return "global";
+        }
+
+        @Override
         public String getPlayerChannel(UUID playerId) {
             return current;
         }

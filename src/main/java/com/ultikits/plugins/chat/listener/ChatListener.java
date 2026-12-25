@@ -90,6 +90,13 @@ public class ChatListener implements Listener {
         String original = PlainTextComponentSerializer.plainText().serialize(event.message());
         String message = original;
 
+        // Before anti-spam: a message refused here was not sent, so it must not count against the next one.
+        String channel = channels != null ? channels.apply(player.getUniqueId()) : null;
+        if (channel != null && channelService.refuseSending(player, channel)) {
+            event.setCancelled(true);
+            return;
+        }
+
         // 1. Anti-spam check
         if (handleAntiSpam(player, message, event)) {
             return;
@@ -101,7 +108,6 @@ public class ChatListener implements Listener {
         }
 
         // 3. Channel recipient filtering
-        String channel = channels != null ? channels.apply(player.getUniqueId()) : null;
         if (channel != null) {
             Set<Player> recipients = new HashSet<>();
             for (Audience viewer : event.viewers()) {
