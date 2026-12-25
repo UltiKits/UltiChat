@@ -23,6 +23,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -181,6 +183,56 @@ class EmojiColourTest {
             autoReply.setRules(rules);
             autoReply.setCooldown(cooldown);
         }
+    }
+
+    /** The changelog's advice for 4.0.4: in a keyword, write the colour code of a mapping with a section sign. */
+    @ParameterizedTest
+    @CsvSource({
+            "exact, &c❤, :heart:, false", "contains, &c❤, I :heart: you, false", "regex, &c❤, I :heart: you, false",
+            "exact, §c❤, :heart:, true", "contains, §c❤, I :heart: you, true", "regex, §c❤, I :heart: you, true",
+            "exact, I §c❤ you, I :heart: you, true", "contains, I §c❤, I :heart: you, true", "regex, I §c❤, I :heart: you, true",
+            "exact, ❤, :heart:, false", "contains, ❤, I :heart: you, true", "regex, ❤, I :heart: you, true",
+            "contains, ❤ you, I :heart: you, true", "contains, I ❤, I :heart: you, false", "regex, I ❤, I :heart: you, false"})
+    void aKeywordInTheFileMatchesTheTranslatedCode(String mode, String keyword, String typed, boolean matches,
+                                                   ServerMock server) throws Exception {
+        var config = server.getPluginManager().getPlugin("UltiTools").getDataFolder().toPath()
+                .resolve("pluginConfig/UltiTools-Chat/config");
+        Path rules = config.resolve("autoreply.yml");
+        Path mappings = config.resolve("emojis.yml");
+        String oldRules = Files.readString(rules);
+        String oldMappings = Files.readString(mappings);
+        try {
+            Files.writeString(rules, "autoreply:\n  enabled: true\n  cooldown: 0\n  rules:\n    heart:\n      keyword: \""
+                    + keyword + "\"\n      mode: " + mode + "\n      response: Matched\n");
+            Files.writeString(mappings, "emojis:\n  enabled: true\n  mappings:\n    \":heart:\": \"&c❤\"\n");
+            reload(server);
+            assertThat(autoReply.getRules().get("heart")).as("control: the rule is loaded").containsEntry("keyword", keyword);
+            for (boolean permission : new boolean[]{false, true}) {
+                grant(server, sender, "ultichat.color", permission);
+                while (sender.nextComponentMessage() != null) {
+                    continue;
+                }
+                fire(server, sender, typed, sender);
+                Component reply = sender.nextComponentMessage();
+                assertThat(reply == null ? null : plain(reply)).as("permission %s", permission)
+                        .isEqualTo(matches ? "Matched" : null);
+            }
+        } finally {
+            Files.writeString(rules, oldRules);
+            Files.writeString(mappings, oldMappings);
+            reload(server);
+        }
+    }
+
+    @Test
+    void anAmpersandBeforeACodeLetterIsReadAsACodeUnlessASpaceFollows(ServerMock server) {
+        map(":rd:", "R&D", ":spaced:", "R & D", ":qa:", "Q&A", ":pt:", "P&T");
+        assertThat(runs(render(fire(server, sender, ":rd: :spaced: :qa: :pt:", sender))))
+                .isEqualTo("[gray]Sender: [aqua]R R & D Q P&T[gold]!");
+    }
+
+    private static void reload(ServerMock server) {
+        assertThat(server.dispatchCommand(server.getConsoleSender(), "uchat reload")).isTrue();
     }
 
     private void map(String... pairs) {
