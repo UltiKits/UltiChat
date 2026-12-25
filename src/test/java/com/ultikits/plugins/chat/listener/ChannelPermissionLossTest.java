@@ -147,6 +147,39 @@ class ChannelPermissionLossTest {
     }
 
     @Test
+    void aRemovedChannelLeadsToAChannelThePlayerMayUse(ServerMock server) {
+        var guest = player(server, "Guest");
+        var staff = staffMember(server, "Staff");
+        drain(server);
+        channels.setPlayerChannel(guest.getUniqueId(), "old");
+        channels.setPlayerChannel(staff.getUniqueId(), "old");
+        config.setDefaultChannel("staff");
+
+        channels.moveFromRemovedChannels();
+        assertMoved(guest, "chat.channel.removed.moved", "old", "global");
+        assertMoved(staff, "chat.channel.removed.moved", "old", "staff");
+        assertThat(fire(server, guest, "hello", guest, staff).isCancelled()).as("the next message is sent").isFalse();
+        assertThat(guest.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void aRemovedChannelWithNoUsableChannelLeft(ServerMock server) {
+        var guest = player(server, "Guest");
+        channels.setPlayerChannel(guest.getUniqueId(), "old");
+        define("staff", STAFF);
+        config.setDefaultChannel("staff");
+
+        channels.moveFromRemovedChannels();
+        new MessageAssertions(messages).assertMessage(guest, messages.key("chat.channel.removed.none.usable"),
+                Arg.string("channel", "old"));
+        channels.moveFromRemovedChannels();
+        assertThat(guest.nextComponentMessage()).as("told once").isNull();
+        assertThat(fire(server, guest, "hello", guest).isCancelled()).isTrue();
+        new MessageAssertions(messages).assertMessage(guest, messages.key("chat.channel.no.permission"),
+                Arg.string("channel", "staff"));
+    }
+
+    @Test
     void anUndefinedDefaultChannelFollowsTheRuleForNewPlayers(ServerMock server) {
         var sender = staffMember(server, "Sender");
         grant(server, sender, STAFF, false);

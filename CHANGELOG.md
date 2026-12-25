@@ -20,12 +20,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   message, or would receive one, they are moved to the default channel and told once. The message they were sending
   goes to neither channel. Getting the permission back does not move them back; they can use `/ch <name>`.
   If the default channel needs a permission the player lacks, `global` is used if they may use it, otherwise the first
-  channel in `config/channels.yml` they may use. This now also applies when a player joins. A player who may use no
+  channel in `config/channels.yml` they may use. This now also applies when a player joins, and when a reload removes the channel a player is in. A player who may use no
   channel at all can neither send nor receive channel chat.
 - 失去所在频道权限的玩家，不能再在该频道收发消息。在其发送消息或本应收到消息时，会被移到默认频道，并收到一次提示；
   正在发送的那条消息不会发到任何频道。权限恢复后不会自动换回，可用 `/ch <name>` 切换。
   如果默认频道需要该玩家没有的权限，则改用其可用的 `global`，否则用 `config/channels.yml` 中第一个可用的频道；
-  玩家进服时也按此处理。没有任何可用频道的玩家不能收发频道消息。
+  玩家进服时，以及所在频道被删除后重载时，也按此处理。没有任何可用频道的玩家不能收发频道消息。
 
 ## [4.0.2] - 2026-12-24
 

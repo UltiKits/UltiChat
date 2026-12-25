@@ -80,25 +80,30 @@ public class ChannelService {
     }
 
     /**
-     * Moves every player whose tracked channel is no longer defined into the channel
-     * {@link #resolveDefaultChannel} computes, and tells each online one in a single line
+     * Moves every player whose tracked channel is no longer defined into the channel {@link #channelFor}
+     * picks for them, or {@link #resolveDefaultChannel}'s when they are offline or may use none, and
+     * tells each online one in a single line
      * (UltiKits/UltiChat#45). Called after a reload, when a channel may have been removed from
      * {@code channels.channels}: an assignment is otherwise kept as written and points at a channel that
      * does not exist. A player in a defined channel, or already in the fallback, is left alone.
      */
     public void moveFromRemovedChannels() {
         Map<String, Map<String, Object>> defined = config.getChannels();
-        String target = resolveDefaultChannel(config);
+        String fallback = resolveDefaultChannel(config);
         for (Map.Entry<UUID, String> assignment : playerChannels.entrySet()) {
             String current = assignment.getValue();
+            Player player = Bukkit.getPlayer(assignment.getKey());
+            String usable = player == null ? null : channelFor(player);
+            String target = usable == null ? fallback : usable;
             if (isDefined(defined, current) || target.equals(current)) {
                 continue;
             }
             if (!playerChannels.replace(assignment.getKey(), current, target)) {
                 continue;
             }
-            Player player = Bukkit.getPlayer(assignment.getKey());
-            if (player != null) {
+            if (player != null && usable == null) {
+                messages.send(player, messages.key("chat.channel.removed.none.usable"), Arg.string("channel", current));
+            } else if (player != null) {
                 // One pass: a channel name is the operator's own text, shown as written.
                 messages.send(player, messages.key("chat.channel.removed.moved"), Arg.string("channel", current),
                         Arg.component("display", LegacyConfigText.sectionText(getChannelDisplayName(target, player))));

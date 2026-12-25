@@ -112,11 +112,11 @@ channels:
 
 玩家失去所在频道的权限后，在发送消息或本应收到消息时会被移到默认频道，并收到一次提示；正在发送的那条消息不会发出，
 权限恢复后也不会自动换回。默认频道需要该玩家没有的权限时，改用其可用的 `global`，否则用文件中第一个可用的频道
-（进服时同样如此）；没有任何可用频道的玩家不能收发频道消息。
+（进服时，以及所在频道被删除后重载时，同样如此）；没有任何可用频道的玩家不能收发频道消息。
 A player who loses the permission of their channel is moved to the default channel, and told once, when they send a
 message or would receive one. The message being sent is not delivered, and regaining the permission does not move the
 player back. If the default channel needs a permission the player lacks, `global` is used if they may use it, otherwise
-the first channel in the file they may use (also on joining). A player who may use no channel can neither send nor
+the first channel in the file they may use (also on joining, and on a reload that removes their channel). A player who may use no channel can neither send nor
 receive channel chat.
 
 ## 权限 / Permissions
