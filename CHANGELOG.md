@@ -5,6 +5,45 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [4.0.7] - 2027-01-02
+
+Requires UltiTools-API 7.8.0 or later.
+
+When updating from a version before 4.0.6, first read each of these changelog sections that is newer than your version,
+in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#402---2026-12-24)
+6. [4.0.3](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#403---2026-12-25)
+7. [4.0.4](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#404---2026-12-25)
+8. [4.0.5](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#405---2026-12-25)
+9. [4.0.6](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#406---2026-12-25)
+
+需要 UltiTools-API 7.8.0 或更高版本。
+
+从 4.0.6 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#400---2026-12-24)
+4. [4.0.1](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#401---2026-12-24)
+5. [4.0.2](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#402---2026-12-24)
+6. [4.0.3](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#403---2026-12-25)
+7. [4.0.4](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#404---2026-12-25)
+8. [4.0.5](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#405---2026-12-25)
+9. [4.0.6](https://github.com/UltiKits/UltiChat/blob/v4.0.7/CHANGELOG.md#406---2026-12-25)
+
+### Fixed
+
+- Auto-replies used to appear above the player's question (UltiKits/UltiChat#121). UltiChat now waits two ticks
+  for the question to appear, sends the reply, then runs the rule's commands. If the player leaves during the wait,
+  the commands still run. The cooldown starts when the rule matches.
+- 自动回复以前会出现在玩家的提问上方（UltiKits/UltiChat#121）。现在 UltiChat 等两刻让提问先显示，再发送回复，最后执行规则里的命令。
+  玩家在等待期间下线，命令仍会执行。冷却从匹配规则时开始计算。
+
 ## [4.0.6] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later.

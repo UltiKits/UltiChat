@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 + "colonmiddle: {keyword: middlecolon, response: [First, {Note: hi}, [nested], Last], commands: ['probe a', {probe hi: there}, [probe c], 'probe b']}, "
                 + "colonfirst: {keyword: firstcolon, response: [{Note: hi}, Last], commands: ['probe a']}, "
                 + "colonwhole: {keyword: wholecolon, response: {Note: hi}, commands: {probe hi: there}}, "
+                + "only: {keyword: onlycmd, commands: probe alone}, "
                 + "single: {keyword: onevalue, response: Running, commands: '  probe {player}  '}, "
                 + "singlelines: {keyword: twolines, response: Running, commands: \"probe a\\nprobe b\\n\"}, "
                 + "singlenumber: {keyword: onenumber, response: 5, commands: 12}, "
@@ -71,16 +72,50 @@ class AutoReplyListenerTest {
             @Override
             public boolean execute(CommandSender source, String label, String[] args) {
                 assertThat(source).isSameAs(server.getConsoleSender());
+                sender.sendMessage(Component.text("command output"));
                 arguments.addAll(List.of(args));
                 return true;
             }
         });
         fire(server, sender, "hello everyone", sender);
+        assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
+        fire(server, sender, "hello again", sender);
+        assertThat(sender.nextComponentMessage()).isNull();
+        var time = new TestTime(server);
+        time.advanceTicks(1);
+        assertThat(sender.nextComponentMessage()).isNull();
+        assertThat(arguments).isEmpty();
+        time.advanceTicks(1);
         assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("&aHi Tester"));
         assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("&bSecond line"));
-        assertThat(arguments).isEmpty();
-        new TestTime(server).advanceTicks(1);
+        assertThat(sender.nextComponentMessage()).isEqualTo(Component.text("command output"));
+        assertThat(sender.nextComponentMessage()).isNull();
         assertThat(arguments).containsExactly("Tester");
+    }
+
+    @Test
+    void commandOnlyRuleStillRuns(ServerMock server) {
+        var sender = player(server, "Tester");
+        assertThat(commandsRunBy(server, sender, "onlycmd")).containsExactly("probe alone");
+        assertThat(received(sender)).isEmpty();
+    }
+
+    @Test
+    void disconnectSkipsReplyButKeepsTheMatchedCommand(ServerMock server) {
+        var sender = player(server, "Tester");
+        var ran = new ArrayList<String>();
+        server.getCommandMap().register("test", new Command("probe") {
+            @Override
+            public boolean execute(CommandSender source, String label, String[] args) {
+                ran.addAll(List.of(args));
+                return true;
+            }
+        });
+        fire(server, sender, "onevalue", sender);
+        assertThat(sender.disconnect()).isTrue();
+        new TestTime(server).advanceTicks(2);
+        assertThat(received(sender)).doesNotContain(LegacyConfigText.text("Running"));
+        assertThat(ran).containsExactly("Tester");
     }
 
     @Test
@@ -98,9 +133,11 @@ class AutoReplyListenerTest {
         var cancelled = event(sender, "hello", Set.of(sender));
         cancelled.setCancelled(true);
         server.getPluginManager().callEvent(cancelled);
+        new TestTime(server).advanceTicks(2);
         assertThat(sender.nextComponentMessage()).isNull();
         assertThat(AutoReplyListener.LAST_REPLY_TIME).isEmpty();
         fire(server, sender, "quiet", sender);
+        new TestTime(server).advanceTicks(2);
         assertThat(sender.nextComponentMessage()).isNull();
         assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
     }
@@ -119,10 +156,10 @@ class AutoReplyListenerTest {
             }
         });
         fire(server, sender, "gaps", sender);
+        new TestTime(server).advanceTicks(2);
         assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("First"));
         assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("Last"));
         assertThat(sender.nextComponentMessage()).isNull();
-        new TestTime(server).advanceTicks(1);
         assertThat(arguments).containsExactly("Tester");
         assertThat(AutoReplyListener.LAST_REPLY_TIME).containsKey(sender.getUniqueId());
     }
@@ -134,6 +171,7 @@ class AutoReplyListenerTest {
                 .hasAtLeastOneElementOfType(Integer.class);
         var sender = player(server, "Tester");
         fire(server, sender, "numbers", sender);
+        new TestTime(server).advanceTicks(2);
         for (String line : List.of("First", "1", "1.0", "7", "true", "12345678901", "007", "Last")) {
             assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text(line));
         }
@@ -154,12 +192,12 @@ class AutoReplyListenerTest {
             });
         }
         fire(server, sender, "steps", sender);
+        new TestTime(server).advanceTicks(2);
         assertThat(sender.nextComponentMessage()).isEqualTo(LegacyConfigText.text("Running"));
-        new TestTime(server).advanceTicks(1);
         assertThat(ran).containsExactly("stepprobea", "12", "true", "stepprobeb");
     }
 
-    /** Sends {@code message}, runs the next tick and returns every {@code probe}, {@code 12} or {@code true} command run. */
+    /** Sends {@code message}, advances two ticks and returns every {@code probe}, {@code 12} or {@code true} command run. */
     private List<String> commandsRunBy(ServerMock server, PlayerMock sender, String message) {
         var ran = new ArrayList<String>();
         for (String name : List.of("probe", "12", "true")) {
@@ -174,7 +212,7 @@ class AutoReplyListenerTest {
             server.getCommandMap().getKnownCommands().put(name, command);
         }
         fire(server, sender, message, sender);
-        new TestTime(server).advanceTicks(1);
+        new TestTime(server).advanceTicks(2);
         List.of("probe", "12", "true").forEach(server.getCommandMap().getKnownCommands()::remove);
         return ran;
     }
@@ -239,6 +277,7 @@ class AutoReplyListenerTest {
         var first = player(server, "First");
         var second = player(server, "Second");
         fire(server, first, "rules", first);
+        new TestTime(server).advanceTicks(2);
         assertThat(first.nextComponentMessage()).isNotNull();
         assertThat(first.disconnect()).isTrue();
         assertThat(first.reconnect()).isTrue();
@@ -246,8 +285,10 @@ class AutoReplyListenerTest {
             continue;
         }
         fire(server, first, "rules", first);
+        new TestTime(server).advanceTicks(2);
         assertThat(first.nextComponentMessage()).isNull();
         fire(server, second, "rules", second);
+        new TestTime(server).advanceTicks(2);
         assertThat(second.nextComponentMessage()).isNotNull();
     }
 
