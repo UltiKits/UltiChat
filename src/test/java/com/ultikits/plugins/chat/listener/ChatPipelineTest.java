@@ -8,6 +8,7 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Messages;
 import io.papermc.paper.chat.ChatRenderer;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -89,6 +90,7 @@ class ChatPipelineTest {
     @Test
     void matchingKeepsTheOriginalLegacyColourAndResetCodes(ServerMock server) {
         var sender = server.addPlayer("Reply");
+        new TestTime(server).advanceTicks(2); // Drain the initial announcement before testing chat.
         sender.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultichat.color", true);
         autoReplyConfig.setRules(java.util.Map.of("exact", java.util.Map.of(
                 "keyword", "\u00a7a\u00a7ahello\u00a7r", "mode", "exact", "response", "Matched the complete message")));
@@ -96,6 +98,7 @@ class ChatPipelineTest {
             continue;
         }
         fire(server, sender, "&a&ahello&r", Set.of(sender));
+        new TestTime(server).advanceTicks(2);
         assertThat(sender.nextComponentMessage()).isNotNull()
                 .extracting(PlainTextComponentSerializer.plainText()::serialize)
                 .isEqualTo("Matched the complete message");

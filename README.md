@@ -85,6 +85,14 @@ autoreply:
       permission: ""
 ```
 
+规则匹配后立即开始冷却。UltiChat 等两刻（通常约 0.1 秒）让提问先显示，再发送回复，最后执行命令。
+玩家提问后几乎立刻下线时，命令仍会执行，但针对该玩家的命令可能因找不到人而不生效。4.0.7 将命令推迟到提问后约 0.1 秒执行，因此比以前更容易遇到这种情况。服务器严重卡顿时，回复仍可能先于提问显示。
+The cooldown starts when the rule matches. UltiChat waits two ticks (usually about 0.1 seconds) to let the question appear,
+then sends the reply and runs the commands.
+If the player disconnects immediately after asking, commands still run, but a command targeting that player may fail to find them and have no effect.
+This is more likely in 4.0.7 because commands now run about 0.1 seconds after the question.
+Under heavy server load, the reply may still appear before the question.
+
 `response` 和 `commands` 都可以写成列表，也可以只写一个值：`commands: "say hello"` 会执行一次。
 Both `response` and `commands` take a list or a single value: `commands: "say hello"` runs once.
 

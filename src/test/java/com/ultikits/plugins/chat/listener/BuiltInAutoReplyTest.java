@@ -7,6 +7,7 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.LocaleResolver;
 import com.ultikits.ultitools.text.Messages;
 import io.papermc.paper.chat.ChatRenderer;
@@ -146,6 +147,7 @@ class BuiltInAutoReplyTest {
     private static PlayerMock sender(ServerMock server, Locale locale) {
         var player = server.addPlayer();
         player.setLocale(locale);
+        new TestTime(server).advanceTicks(2); // Drain the initial announcement before testing chat.
         while (player.nextComponentMessage() != null) {
             continue;
         }
@@ -158,5 +160,6 @@ class BuiltInAutoReplyTest {
                 message, message, SignedMessage.system(content, message));
         server.getPluginManager().callEvent(event);
         assertThat(event.isCancelled()).isFalse();
+        new TestTime(server).advanceTicks(2);
     }
 }

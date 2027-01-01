@@ -76,7 +76,7 @@ class UltiChatLanguageCatalogueTest {
                     "chat.autoreply.exists", "chat.autoreply.not.in.file"),
             dynamic("config/RemovedConfigKeys.java", "key.getValue()", "Reason attached to removed config key",
                     "chat.removed.key.reason.mute.duration"),
-            dynamic("listener/AutoReplyListener.java", "AutoReplyConfig.builtInResponseKey(match.getKey())",
+            dynamic("listener/AutoReplyListener.java", "responseKey",
                     "The two built-in auto-replies", "chat.defaults.autoreply.rules.info", "chat.defaults.autoreply.server.ip"),
             dynamic("listener/JoinQuitListener.java", "key", "The shared join, quit and first-join messages",
                     "chat.defaults.join", "chat.defaults.quit", "chat.defaults.first.join"),

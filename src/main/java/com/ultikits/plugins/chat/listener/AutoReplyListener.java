@@ -92,12 +92,10 @@ public class AutoReplyListener implements Listener {
             return;
         }
 
-        if (AutoReplyConfig.isBuiltInRule(match.getKey(), rule)) {
-            messages.send(player, messages.key(AutoReplyConfig.builtInResponseKey(match.getKey())));
-        } else {
-            sendResponse(player, rule);
-        }
-        executeCommands(player, autoReplyService.getCommands(rule));
+        String responseKey = AutoReplyConfig.isBuiltInRule(match.getKey(), rule)
+                ? AutoReplyConfig.builtInResponseKey(match.getKey()) : null;
+        List<String> lines = responseKey == null ? autoReplyService.getResponse(rule) : List.of();
+        List<String> commands = autoReplyService.getCommands(rule);
 
         // Always written, unconditionally -- no connection or session check, matching
         // AntiSpamService's own approach (UltiKits/UltiChat#40 review, maintainer decision
@@ -109,6 +107,18 @@ public class AutoReplyListener implements Listener {
         // making this hot path quadratic in the active population -- present since UltiKits/UltiChat#34
         // added this table, untouched by every round of the reconnect-race review).
         LAST_REPLY_TIME.put(player.getUniqueId(), System.currentTimeMillis());
+
+        // Paper has no chat-delivered event. Two ticks give it time to broadcast the question
+        // after AsyncChatEvent returns, but cannot guarantee that order under heavy load.
+        scheduler.global().runLater(2, () -> {
+            try {
+                if (Bukkit.getPlayer(player.getUniqueId()) == player) {
+                    sendResponse(player, responseKey, lines);
+                }
+            } finally {
+                executeCommands(player, commands);
+            }
+        });
     }
 
     /**
@@ -146,22 +156,20 @@ public class AutoReplyListener implements Listener {
         return player.hasPermission(permission.toString());
     }
 
-    private void sendResponse(Player player, Map<String, Object> rule) {
-        for (String line : autoReplyService.getResponse(rule)) {
+    private void sendResponse(Player player, String responseKey, List<String> lines) {
+        if (responseKey != null) {
+            messages.send(player, messages.key(responseKey));
+        }
+        for (String line : lines) {
             player.sendMessage(formatMessage(line, player));
         }
     }
 
     private void executeCommands(Player player, List<String> commands) {
-        if (commands.isEmpty()) {
-            return;
+        for (String cmd : commands) {
+            String formatted = cmd.replace("{player}", player.getName());
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formatted);
         }
-        scheduler.global().run(() -> {
-            for (String cmd : commands) {
-                String formatted = cmd.replace("{player}", player.getName());
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formatted);
-            }
-        });
     }
 
     private Component formatMessage(String message, Player player) {

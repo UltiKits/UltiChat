@@ -8,6 +8,7 @@ import com.ultikits.plugins.chat.config.EmojiConfig;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.time.TestTime;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -170,12 +171,14 @@ class EmojiColourTest {
         try {
             autoReply.setCooldown(0);
             autoReply.setRules(Map.of("exact", Map.of("keyword", "I §c❤ x §c❤", "mode", "exact", "response", "Matched")));
+            new TestTime(server).advanceTicks(2); // Let the initial announcement arrive before clearing messages.
             for (boolean permission : new boolean[]{false, true}) {
                 grant(server, sender, "ultichat.color", permission);
                 while (sender.nextComponentMessage() != null) {
                     continue;
                 }
                 fire(server, sender, "I :heart: x :heart:", sender);
+                new TestTime(server).advanceTicks(2);
                 assertThat(sender.nextComponentMessage()).as("permission %s", permission).isNotNull()
                         .extracting(EmojiColourTest::plain).isEqualTo("Matched");
             }
@@ -207,12 +210,14 @@ class EmojiColourTest {
             Files.writeString(mappings, "emojis:\n  enabled: true\n  mappings:\n    \":heart:\": \"&c❤\"\n");
             reload(server);
             assertThat(autoReply.getRules().get("heart")).as("control: the rule is loaded").containsEntry("keyword", keyword);
+            new TestTime(server).advanceTicks(2); // Let the initial announcement arrive before clearing messages.
             for (boolean permission : new boolean[]{false, true}) {
                 grant(server, sender, "ultichat.color", permission);
                 while (sender.nextComponentMessage() != null) {
                     continue;
                 }
                 fire(server, sender, typed, sender);
+                new TestTime(server).advanceTicks(2);
                 Component reply = sender.nextComponentMessage();
                 assertThat(reply == null ? null : plain(reply)).as("permission %s", permission)
                         .isEqualTo(matches ? "Matched" : null);
