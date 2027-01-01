@@ -6,14 +6,19 @@ import com.ultikits.plugins.chat.config.AutoReplyConfig;
 import com.ultikits.plugins.chat.config.ChatConfig;
 import com.ultikits.plugins.chat.service.AutoReplyService;
 import com.ultikits.plugins.chat.text.LegacyConfigText;
+import com.ultikits.plugins.chat.utils.ChatTestHelper;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Scheduled;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +40,14 @@ import static com.ultikits.plugins.chat.listener.ChatListenerTest.fire;
 import static com.ultikits.plugins.chat.listener.ChatListenerTest.grant;
 import static com.ultikits.plugins.chat.listener.ChatListenerTest.player;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @UltiToolsTest(value = UltiChat.class, config = {
         @ConfigOverride(module = UltiChat.class, entity = ChatConfig.class, key = "anti-spam.enabled", value = "false"),
@@ -116,6 +130,55 @@ class AutoReplyListenerTest {
         new TestTime(server).advanceTicks(2);
         assertThat(received(sender)).doesNotContain(LegacyConfigText.text("Running"));
         assertThat(ran).containsExactly("Tester");
+    }
+
+    @Test
+    void failedSendStillRunsCommand(ServerMock server) throws Exception {
+        var sender = mock(Player.class);
+        var task = pendingReply(sender, "onevalue");
+        var failure = new IllegalStateException("send failed");
+        doThrow(failure).when(sender).sendMessage(LegacyConfigText.text("Running"));
+        var console = server.getConsoleSender();
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(sender.getUniqueId())).thenReturn(sender);
+            bukkit.when(Bukkit::getConsoleSender).thenReturn(console);
+            assertThatThrownBy(task::run).isSameAs(failure);
+            bukkit.verify(() -> Bukkit.dispatchCommand(console, "probe Tester"));
+        }
+    }
+
+    @Test
+    void replacementSessionDoesNotReceivePendingReply(ServerMock server) throws Exception {
+        var sender = mock(Player.class);
+        var task = pendingReply(sender, "novalue");
+        // Model a UUID-based online check that becomes true again after reconnect.
+        when(sender.isOnline()).thenReturn(true);
+        var replacement = new PlayerMock(server, sender.getName(), sender.getUniqueId());
+        server.addPlayer(replacement);
+        try {
+            assertThat(Bukkit.getPlayer(sender.getUniqueId())).isSameAs(replacement);
+            task.run();
+            verify(sender, never()).sendMessage(LegacyConfigText.text("Running"));
+            assertThat(received(replacement)).doesNotContain(LegacyConfigText.text("Running"));
+        } finally {
+            replacement.disconnect();
+        }
+    }
+
+    private Runnable pendingReply(Player sender, String keyword) throws Exception {
+        when(sender.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(sender.getName()).thenReturn("Tester");
+        var scheduler = mock(Scheduler.class);
+        var global = mock(TaskContext.class);
+        when(scheduler.global()).thenReturn(global);
+        var listener = new AutoReplyListener();
+        ChatTestHelper.setField(listener, "config", config);
+        ChatTestHelper.setField(listener, "autoReplyService", autoReplyService);
+        ChatTestHelper.setField(listener, "scheduler", scheduler);
+        listener.onPlayerChat(event(sender, keyword, Set.of(sender)));
+        var task = ArgumentCaptor.forClass(Runnable.class);
+        verify(global).runLater(eq(2L), task.capture());
+        return task.getValue();
     }
 
     @Test

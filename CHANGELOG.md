@@ -41,8 +41,9 @@ in this order:
 - Auto-replies used to appear above the player's question (UltiKits/UltiChat#121). UltiChat now waits two ticks
   for the question to appear, sends the reply, then runs the rule's commands. If the player leaves during the wait,
   the commands still run. The cooldown starts when the rule matches.
+  Under heavy server load, the reply may still appear before the question.
 - 自动回复以前会出现在玩家的提问上方（UltiKits/UltiChat#121）。现在 UltiChat 等两刻让提问先显示，再发送回复，最后执行规则里的命令。
-  玩家在等待期间下线，命令仍会执行。冷却从匹配规则时开始计算。
+  玩家在等待期间下线，命令仍会执行。冷却从匹配规则时开始计算。服务器严重卡顿时，回复仍可能先于提问显示。
 
 ## [4.0.6] - 2026-12-25
 
