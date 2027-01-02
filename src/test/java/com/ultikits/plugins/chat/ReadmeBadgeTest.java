@@ -64,8 +64,9 @@ class ReadmeBadgeTest {
         String[] parts = version.split("\\.");
         int major = Integer.parseInt(parts[0]);
         int minor = Integer.parseInt(parts[1]);
-        int requiredMajor = apiVersion / 100;
-        int requiredMinor = (apiVersion % 100) / 10;
+        // From 7.10 on a level is major, two-digit minor, two-digit patch: 71500 is 7.15.0.
+        int requiredMajor = apiVersion >= 10000 ? apiVersion / 10000 : apiVersion / 100;
+        int requiredMinor = apiVersion >= 10000 ? apiVersion / 100 % 100 : (apiVersion % 100) / 10;
         return major > requiredMajor || (major == requiredMajor && minor >= requiredMinor);
     }
 
@@ -80,12 +81,12 @@ class ReadmeBadgeTest {
     }
 
     @Test
-    @DisplayName("plugin.yml declares api-version 780 and identify-string equal to ultikits.json's identifyString")
+    @DisplayName("plugin.yml declares api-version 71500 and identify-string equal to ultikits.json's identifyString")
     void declaresApiVersionAndIdentifyString() throws Exception {
         YamlConfiguration yml = shippedPluginYml();
         // Control: this is the module's own descriptor, not some other plugin.yml on the classpath.
         assertThat(yml.getString("main")).as("control: main class").isEqualTo(UltiChat.class.getName());
-        assertThat(yml.getInt("api-version", -1)).as("api-version").isEqualTo(780);
+        assertThat(yml.getInt("api-version", -1)).as("api-version").isEqualTo(71500);
 
         Path json = Paths.get(System.getProperty("basedir", "."), "ultikits.json");
         String expected = JsonParser.parseString(new String(Files.readAllBytes(json), StandardCharsets.UTF_8))
@@ -125,5 +126,7 @@ class ReadmeBadgeTest {
         assertThat(badgeMeets("7.0.0", 630)).isTrue();
         assertThat(badgeMeets("6.2.9", 630)).isFalse();
         assertThat(badgeMeets("5.9.9", 630)).isFalse();
+        assertThat(badgeMeets("7.15.0", 71500)).isTrue();
+        assertThat(badgeMeets("7.14.9", 71500)).isFalse();
     }
 }
