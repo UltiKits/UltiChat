@@ -173,9 +173,9 @@ public class ChannelService {
                 .serialize(messages.render(messages.key(key), viewer));
     }
 
-    /** The name to show {@code viewer}; the id if the display name has no text or the channel is not defined. */
+    /** The name to show {@code viewer}, on one line; the id if the display name has no text or the channel is not defined. */
     public Component displayName(String channel, Audience viewer) {
-        Component name = LegacyConfigText.sectionText(getChannelDisplayName(channel, viewer));
+        Component name = LegacyConfigText.sectionText(getChannelDisplayName(channel, viewer).replaceAll("\\R", " "));
         return PlainTextComponentSerializer.plainText().serialize(name).isBlank() ? Component.text(channel) : name;
     }
 

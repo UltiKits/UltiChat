@@ -92,7 +92,7 @@ public class ChannelPage {
 
     private Row row(String id, Player viewer, String current) {
         Component name = channels.displayName(id, viewer);
-        String label = PlainTextComponentSerializer.plainText().serialize(name).replaceAll("\\R", " ").strip();
+        String label = PlainTextComponentSerializer.plainText().serialize(name).strip();
         var definition = channels.getChannelDef(id);
         var reach = ChannelService.reachOf(definition);
         Arg range = Arg.number("range", reach.range());

@@ -18,7 +18,9 @@ import com.ultikits.ultitools.ui.layout.BuildScope;
 import com.ultikits.ultitools.ui.layout.Node;
 import com.ultikits.ultitools.ui.layout.UiComponent;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -359,6 +361,26 @@ class ChannelPageTest {
         assertThat(pages.current(player).orElseThrow().body())
                 .containsExactly("Switched to channel: [Staff]");
         assertThat(pages.current(player).orElseThrow().buttons()).contains("[Global] · Server-wide", "[Staff] · Current");
+    }
+
+    @Test
+    void aLineBreakInANameIsASpaceInThePlainDialogAndInChat(ServerMock server, TestDialogs pages) {
+        plain = true;
+        config.setChannels(Map.of("global", channel("&aA\nB", "", -1, true)));
+        run(server, "ch");
+        var shown = pages.current(player).orElseThrow();
+        assertThat(shown.body()).containsExactly("Current channel: A B");
+        assertThat(shown.buttons()).contains("A B · Current");
+        new TestTime(server).advance(Duration.ofMillis(400));
+        pages.clickName(player, "A B · Current");
+        new TestTime(server).advanceTicks(2);
+        assertThat(pages.current(player).orElseThrow().body()).containsExactly("Switched to channel: A B");
+
+        run(server, "ch global");
+        assertThat(PlainTextComponentSerializer.plainText().serialize(player.nextComponentMessage()))
+                .isEqualTo("Switched to channel: A B");
+        assertThat(channels.displayName("global", player)).as("the colour stays")
+                .isEqualTo(Component.text("A B", NamedTextColor.GREEN));
     }
 
     @Test
