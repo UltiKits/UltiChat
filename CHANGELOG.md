@@ -5,6 +5,44 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+Requires UltiTools-API 7.15.0 or later. Before, 7.8.0 was enough, so update the framework first.
+
+需要 UltiTools-API 7.15.0 或更高版本。以前 7.8.0 即可，请先更新框架。
+
+### Added
+
+- `/ch` opens a page with the channels you can use: the name, how far your messages reach, and which one you are in.
+  Click a channel to switch. `/ch list` opens the same page; `/ch <name>` still switches directly.
+- `/ch` 现在打开频道选择页，列出你能用的频道：名字、消息能传多远、你现在在哪个频道。点一下就切换。
+  `/ch list` 打开同一页；`/ch <频道>` 仍然直接切换。
+
+### Changed
+
+- The chat list of `/ch list` is gone, and with it the message keys `chat.channel.list.header` and
+  `chat.channel.list.entry`. If you changed them, remove them from your message files. The page uses the new
+  `chat.channels.*` keys.
+- `/ch list` 不再发送聊天列表，消息键 `chat.channel.list.header` 和 `chat.channel.list.entry` 随之删除。
+  如果你改过这两条，请从消息文件里删掉。新页面使用 `chat.channels.*`。
+
+### Fixed
+
+- `/uchat autoreply setkeyword <name>` without a keyword saved an empty one, and the rule then answered every message.
+  `add <name>` without a reply saved an empty reply. Both now show the usage and change nothing.
+- Auto-reply rules that already have an empty keyword or reply in `config/autoreply.yml` no longer trigger. The console
+  names each one. Your file is not changed, and the other rules keep working.
+- `/ch` and `/uchat` alone no longer say "unknown command" first.
+- `/uchat autoreply setkeyword <名>` 漏写关键词时会存成空值，之后每句聊天都触发这条规则；`add <名>` 漏写回复时会存成空回复。
+  现在两条命令都会提示用法，不做任何更改。
+- `config/autoreply.yml` 里已有的空关键词、空回复规则不再触发，控制台会写明是哪一条。文件不会被改动，其他规则照常。
+- 单独输入 `/ch` 或 `/uchat` 不再先提示「未知指令」。
+
+### Documentation
+
+- The README now says that only operators can use emojis by default, and that `ultichat.emoji` lets other players use them.
+- README 写明表情默认只有管理员能用，给玩家 `ultichat.emoji` 权限即可开放。
+
 ## [4.0.7] - 2027-01-02
 
 Requires UltiTools-API 7.8.0 or later.

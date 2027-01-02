@@ -51,7 +51,7 @@ Built-in texts display in each recipient's language without rewriting your setti
 
 | 命令 | 权限 | 说明 |
 |------|------|------|
-| `/ch list` | `ultichat.channel` | 列出可用频道 / List channels |
+| `/ch`, `/ch list` | `ultichat.channel` | 打开频道选择页，点一下切换 / Open the channel page, click to switch |
 | `/ch <name>` | `ultichat.channel` | 切换频道 / Switch channel |
 
 ## 配置 / Configuration
@@ -84,6 +84,10 @@ autoreply:
         - "say 欢迎 {player}"
       permission: ""
 ```
+
+`keyword` 为空或只有空格的规则不会触发；`response` 没有文字、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，文件不会被改动，其他规则照常。
+A rule with an empty or blank `keyword` never triggers, and neither does one whose `response` has no text and that has no
+`commands`. The console names the rule; the file is not changed and the other rules keep working.
 
 规则匹配后立即开始冷却。UltiChat 等两刻（通常约 0.1 秒）让提问先显示，再发送回复，最后执行命令。
 玩家提问后几乎立刻下线时，命令仍会执行，但针对该玩家的命令可能因找不到人而不生效。4.0.7 将命令推迟到提问后约 0.1 秒执行，因此比以前更容易遇到这种情况。服务器严重卡顿时，回复仍可能先于提问显示。
@@ -186,6 +190,15 @@ features of DiscordSRV, so check their settings yourself:
 - Alerts in `alerts.yml` that a chat event triggers: they read the chat directly, whatever the channel. DiscordSRV enables
   no such alert by default.
 
+### 表情 / Emojis
+
+表情默认只有管理员（OP）能用。要让普通玩家也能用，请在权限插件里给他们 `ultichat.emoji`，例如 LuckPerms：
+`/lp group default permission set ultichat.emoji true`。没有这个权限的玩家输入 `:heart:`，会原样显示 `:heart:`。
+
+Only operators can use emojis by default. To let other players use them, grant `ultichat.emoji` in your permission
+plugin, for example with LuckPerms: `/lp group default permission set ultichat.emoji true`. When a player without it types
+`:heart:`, the text stays `:heart:`.
+
 ## 权限 / Permissions
 
 | 权限 | 说明 |
@@ -193,7 +206,7 @@ features of DiscordSRV, so check their settings yourself:
 | `ultichat.admin` | 管理命令；默认仅 OP / Admin commands; operators by default |
 | `ultichat.channel` | 频道命令；默认所有玩家 / Channel commands; every player by default |
 | `ultichat.color` | 在聊天中输入颜色代码；表情映射里的颜色不需要 / Type colour codes in chat; not needed for the colours of an emoji mapping |
-| `ultichat.emoji` | 使用自定义表情 / Emoji shortcodes |
+| `ultichat.emoji` | 使用自定义表情；默认仅 OP / Emoji shortcodes; operators by default |
 | `ultichat.spam.bypass` | 豁免防刷屏 / Bypass anti-spam |
 | `ultichat.autoreply.bypass` | 不触发自动回复 / Bypass auto-reply |
 | 频道的 `permission` 值 / a channel's `permission` value | 加入并使用该频道（如出厂 staff 频道的 `ultichat.channel.staff`）/ Join and use that channel (e.g. `ultichat.channel.staff` for the shipped staff channel) |
