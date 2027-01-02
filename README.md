@@ -316,7 +316,7 @@ JAR 文件: `target/UltiChat-<version>.jar`
 mvn test
 ```
 
-737 tests; 97.53% line coverage and 90.77% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
+743 tests; 97.16% line coverage and 92.28% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
 
 ## License / 许可证
 
