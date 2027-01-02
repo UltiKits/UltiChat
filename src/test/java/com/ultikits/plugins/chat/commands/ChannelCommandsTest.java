@@ -122,6 +122,22 @@ class ChannelCommandsTest {
     }
 
     @Test
+    void bareCommandOnTheConsoleShowsTheHelpOnly(ServerMock server) {
+        var console = server.getConsoleSender();
+        while (console.nextComponentMessage() != null) {
+            continue;
+        }
+        assertThat(server.dispatchCommand(console, "ch")).isTrue();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(console.nextComponentMessage()))
+                .isEqualTo(PlainTextComponentSerializer.plainText().serialize(
+                        messages.render(messages.key("chat.help.channel.header"), console)));
+        for (int line = 0; line < 2; line++) {
+            assertThat(console.nextComponentMessage()).isNotNull();
+        }
+        assertThat(console.nextComponentMessage()).isNull();
+    }
+
+    @Test
     void helpSendsThreeChannelInstructions() {
         commands.handleHelp(player);
         reply("chat.help.channel.header");

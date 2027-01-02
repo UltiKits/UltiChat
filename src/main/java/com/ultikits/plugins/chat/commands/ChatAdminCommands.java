@@ -46,6 +46,12 @@ public class ChatAdminCommands extends BaseCommandExecutor {
         this.autoReplyService = autoReplyService;
     }
 
+    /** {@code /uchat} alone: without this mapping the framework answers "unknown command" before the help. */
+    @CmdMapping(format = "")
+    public void onBare(@CmdSender CommandSender sender) {
+        handleHelp(sender);
+    }
+
     /**
      * Reload all UltiChat configurations.
      * 重新加载所有 UltiChat 配置。

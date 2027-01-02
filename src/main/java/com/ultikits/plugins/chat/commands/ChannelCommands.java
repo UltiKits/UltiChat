@@ -39,6 +39,12 @@ public class ChannelCommands extends BaseCommandExecutor {
         this.channelService = channelService;
     }
 
+    /** {@code /ch} alone: without this mapping the framework answers "unknown command" before the help. */
+    @CmdMapping(format = "")
+    public void onBare(@CmdSender CommandSender sender) {
+        handleHelp(sender);
+    }
+
     /**
      * List available channels: /ch list
      * 列出可用频道

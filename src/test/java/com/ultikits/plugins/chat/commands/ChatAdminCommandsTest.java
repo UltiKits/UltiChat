@@ -95,6 +95,18 @@ class ChatAdminCommandsTest {
     }
 
     @Test
+    void bareCommandShowsTheHelpOnly(ServerMock server) {
+        run(server, "");
+        reply("chat.help.admin.header");
+        reply("chat.help.admin.reload");
+        reply("chat.help.admin.autoreply.list");
+        reply("chat.help.admin.autoreply.add");
+        reply("chat.help.admin.autoreply.setkeyword");
+        reply("chat.help.admin.autoreply.remove");
+        assertThat(operator.nextComponentMessage()).isNull();
+    }
+
+    @Test
     void rejectsDottedDuplicateAndMissingNames(ServerMock server) {
         run(server, "autoreply add play.example hi");
         reply("chat.autoreply.invalid.name", Arg.string("rule", "play.example"));
