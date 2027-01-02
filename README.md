@@ -85,12 +85,15 @@ autoreply:
       permission: ""
 ```
 
-`keyword` 为空或只有空格的规则不会触发；`response` 没有文字、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，
+`keyword` 为空或只有空格的规则不会触发；`response` 写了空文字（如 `""`）、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，
 `/uchat reload` 也会列出位置；文件不会被改动，其他规则照常。
+没有写 `response`、冒号后面留空或写成 `[]` 的规则不算在内：它仍会触发并开始冷却，但不发送回复，控制台也不提示。
 `response` 没有文字、但写了 `commands` 的规则照常触发：只执行命令，不发送空行。
-A rule with an empty or blank `keyword` never triggers, and neither does one whose `response` has no text and that has no
-`commands`. The console names the rule and `/uchat reload` lists its place; the file is not changed and the other rules
+A rule with an empty or blank `keyword` never triggers, and neither does one whose `response` is an empty text, such as
+`""`, and that has no `commands`. The console names the rule and `/uchat reload` lists its place; the file is not changed and the other rules
 keep working.
+This does not cover a rule without `response`, with nothing after the colon, or with `[]`: it still triggers and starts
+the cooldown, but sends no reply, and the console does not name it.
 A rule whose `response` has no text but that has `commands` still triggers: it runs the commands and sends no empty line.
 
 规则匹配后立即开始冷却。UltiChat 等两刻（通常约 0.1 秒）让提问先显示，再发送回复，最后执行命令。
@@ -335,7 +338,7 @@ JAR 文件: `target/UltiChat-<version>.jar`
 mvn test
 ```
 
-745 tests; 97.09% line coverage and 92.29% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
+746 tests; 97.09% line coverage and 92.29% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
 
 ## License / 许可证
 

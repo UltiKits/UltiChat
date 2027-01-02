@@ -36,14 +36,14 @@ Requires UltiTools-API 7.15.0 or later. Before, 7.8.0 was enough, so update the 
 
 - `/uchat autoreply setkeyword <name>` without a keyword saved an empty one, and the rule then answered every message.
   `add <name>` without a reply saved an empty reply. Both now show the usage and change nothing.
-- Auto-reply rules that already have an empty keyword or reply in `config/autoreply.yml` no longer trigger. The console
-  names each one. Your file is not changed, and the other rules keep working. A rule without a reply that has `commands`
-  still runs them.
+- Auto-reply rules that already have an empty keyword or an empty reply text, such as `""`, in `config/autoreply.yml` no longer trigger. The console
+  names each one. Your file is not changed, and the other rules keep working. A rule with an empty reply that has `commands`
+  still runs them. A rule without `response`, or with nothing after `response:`, works as before.
 - `/ch` and `/uchat` alone no longer say "unknown command" first.
 - `/uchat autoreply setkeyword <名>` 漏写关键词时会存成空值，之后每句聊天都触发这条规则；`add <名>` 漏写回复时会存成空回复。
   现在两条命令都会提示用法，不做任何更改。
-- `config/autoreply.yml` 里已有的空关键词、空回复规则不再触发，控制台会写明是哪一条。文件不会被改动，其他规则照常。
-  没有回复但写了 `commands` 的规则仍会执行命令。
+- `config/autoreply.yml` 里已有的空关键词、空回复文字（如 `""`）规则不再触发，控制台会写明是哪一条。文件不会被改动，其他规则照常。
+  回复为空但写了 `commands` 的规则仍会执行命令。没有写 `response`、或 `response:` 后面留空的规则和以前一样。
 - 单独输入 `/ch` 或 `/uchat` 不再先提示「未知指令」。
 
 ### Documentation
