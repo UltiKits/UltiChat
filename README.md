@@ -86,8 +86,10 @@ autoreply:
 ```
 
 `keyword` 为空或只有空格的规则不会触发；`response` 没有文字、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，文件不会被改动，其他规则照常。
+`response` 没有文字、但写了 `commands` 的规则照常触发：只执行命令，不发送空行。
 A rule with an empty or blank `keyword` never triggers, and neither does one whose `response` has no text and that has no
 `commands`. The console names the rule; the file is not changed and the other rules keep working.
+A rule whose `response` has no text but that has `commands` still triggers: it runs the commands and sends no empty line.
 
 规则匹配后立即开始冷却。UltiChat 等两刻（通常约 0.1 秒）让提问先显示，再发送回复，最后执行命令。
 玩家提问后几乎立刻下线时，命令仍会执行，但针对该玩家的命令可能因找不到人而不生效。4.0.7 将命令推迟到提问后约 0.1 秒执行，因此比以前更容易遇到这种情况。服务器严重卡顿时，回复仍可能先于提问显示。
@@ -316,7 +318,7 @@ JAR 文件: `target/UltiChat-<version>.jar`
 mvn test
 ```
 
-743 tests; 97.16% line coverage and 92.28% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
+745 tests; 97.09% line coverage and 92.29% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
 
 ## License / 许可证
 
