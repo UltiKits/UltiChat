@@ -31,6 +31,7 @@ class CommandTextLanguageTest {
             assertThat(server.dispatchCommand(player, "ch help")).isTrue();
             var text = new MessageAssertions(messages);
             text.assertMessage(player, messages.key("chat.help.channel.header"));
+            text.assertMessage(player, messages.key("chat.help.channel.open"));
             text.assertMessage(player, messages.key("chat.help.channel.list"));
             text.assertMessage(player, messages.key("chat.help.channel.switch"));
             assertThat(server.dispatchCommand(player, "uchat help")).isTrue();

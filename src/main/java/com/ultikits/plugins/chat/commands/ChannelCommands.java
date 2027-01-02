@@ -1,7 +1,6 @@
 package com.ultikits.plugins.chat.commands;
 
 import com.ultikits.plugins.chat.service.ChannelService;
-import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.annotations.ConditionalOnConfig;
@@ -10,13 +9,11 @@ import com.ultikits.ultitools.annotations.command.CmdMapping;
 import com.ultikits.ultitools.annotations.command.CmdParam;
 import com.ultikits.ultitools.annotations.command.CmdSender;
 import com.ultikits.ultitools.annotations.command.CmdTarget;
-import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * Channel switching commands for players.
@@ -31,49 +28,37 @@ import java.util.Map;
 public class ChannelCommands extends BaseCommandExecutor {
 
     private final ChannelService channelService;
+    private final ChannelPage page;
 
     @Autowired
     private Messages messages;
 
-    public ChannelCommands(ChannelService channelService) {
+    public ChannelCommands(ChannelService channelService, ChannelPage page) {
         this.channelService = channelService;
+        this.page = page;
     }
 
-    /** {@code /ch} alone: without this mapping the framework answers "unknown command" before the help. */
+    /** Opens the channel page: /ch. The console gets the help. */
     @CmdMapping(format = "")
-    public void onBare(@CmdSender CommandSender sender) {
-        handleHelp(sender);
+    public void onOpen(@CmdSender CommandSender sender) {
+        if (sender instanceof Player player) {
+            page.open(player);
+        } else {
+            handleHelp(sender);
+        }
     }
 
     /**
-     * List available channels: /ch list
-     * 列出可用频道
+     * Opens the channel page: /ch list
+     * 打开频道选择页
      */
     @CmdMapping(format = "list")
     public void onList(@CmdSender CommandSender sender) {
-        if (!(sender instanceof Player)) {
+        if (sender instanceof Player player) {
+            page.open(player);
+        } else {
             messages.send(sender, messages.key("chat.player.only"));
-            return;
         }
-        Player player = (Player) sender;
-
-        messages.send(sender, messages.key("chat.channel.list.header"));
-
-        List<String> channels = channelService.getAvailableChannels(player);
-        if (channels.isEmpty()) {
-            return;
-        }
-
-        String currentChannel = channelService.getPlayerChannel(player.getUniqueId());
-
-        for (String channelName : channels) {
-            String displayName = channelService.getChannelDisplayName(channelName, sender);
-            messages.send(sender, messages.key("chat.channel.list.entry"),
-                    Arg.component("display", LegacyConfigText.sectionText(displayName)), Arg.string("channel", channelName));
-        }
-
-        messages.send(sender, messages.key("chat.channel.current"), Arg.component("display",
-                LegacyConfigText.sectionText(channelService.getChannelDisplayName(currentChannel, sender))));
     }
 
     /**
@@ -93,30 +78,13 @@ public class ChannelCommands extends BaseCommandExecutor {
             messages.send(sender, messages.key("chat.player.only"));
             return;
         }
-        Player player = (Player) sender;
-
-        // Check channel exists
-        Map<String, Object> channelDef = channelService.getChannelDef(name);
-        if (channelDef == null) {
-            messages.send(player, messages.key("chat.channel.not.found"), Arg.string("channel", name));
-            return;
-        }
-
-        // Check permission
-        if (!channelService.hasChannelPermission(player, name)) {
-            messages.send(player, messages.key("chat.channel.no.permission"), Arg.string("channel", name));
-            return;
-        }
-
-        channelService.setPlayerChannel(player.getUniqueId(), name);
-        String displayName = channelService.getChannelDisplayName(name, player);
-        messages.send(player, messages.key("chat.channel.switched"),
-                Arg.component("display", LegacyConfigText.sectionText(displayName)));
+        messages.send(sender, page.switchTo((Player) sender, name));
     }
 
     @Override
     protected void handleHelp(CommandSender sender) {
         messages.send(sender, messages.key("chat.help.channel.header"));
+        messages.send(sender, messages.key("chat.help.channel.open"));
         messages.send(sender, messages.key("chat.help.channel.list"));
         messages.send(sender, messages.key("chat.help.channel.switch"));
     }

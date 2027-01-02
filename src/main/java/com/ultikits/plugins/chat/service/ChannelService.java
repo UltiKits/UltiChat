@@ -219,6 +219,22 @@ public class ChannelService {
     }
 
     /**
+     * Whom a channel's chat reaches.
+     *
+     * @param range      the distance in blocks within the sender's world, or 0 or less for no limit
+     * @param crossWorld whether it reaches other worlds; a positive range never does
+     */
+    public record Reach(int range, boolean crossWorld) {
+    }
+
+    /** The reach of a channel definition; an undefined channel, or a value of the wrong type, sets no limit. */
+    public static Reach reachOf(Map<String, Object> def) {
+        Object range = def == null ? null : def.get("range");
+        Object crossWorld = def == null ? null : def.get("cross-world");
+        return new Reach(range instanceof Number number ? number.intValue() : -1, !Boolean.FALSE.equals(crossWorld));
+    }
+
+    /**
      * Filter recipients based on channel rules: same channel, its permission, cross-world, and range.
      * A recipient who no longer holds the channel's permission is moved out of it and told
      * (UltiKits/UltiChat#105). Call on the server thread.
@@ -233,21 +249,9 @@ public class ChannelService {
 
     /** Use the original sending channel even if the sender switched before delivery. */
     public Set<Player> filterRecipients(Player sender, Set<Player> recipients, String senderChannel) {
-        Map<String, Object> def = getChannelDef(senderChannel);
-
-        boolean crossWorld = true;
-        int range = -1;
-
-        if (def != null) {
-            Object crossWorldObj = def.get("cross-world");
-            if (crossWorldObj instanceof Boolean) {
-                crossWorld = (Boolean) crossWorldObj;
-            }
-            Object rangeObj = def.get("range");
-            if (rangeObj instanceof Number) {
-                range = ((Number) rangeObj).intValue();
-            }
-        }
+        Reach reach = reachOf(getChannelDef(senderChannel));
+        boolean crossWorld = reach.crossWorld();
+        int range = reach.range();
 
         Set<Player> filtered = new HashSet<>();
         Location senderLoc = sender.getLocation();
