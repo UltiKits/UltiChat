@@ -176,7 +176,7 @@ class ChannelPermissionLossTest {
         assertThat(guest.nextComponentMessage()).as("told once").isNull();
         assertThat(fire(server, guest, "hello", guest).isCancelled()).isTrue();
         new MessageAssertions(messages).assertMessage(guest, messages.key("chat.channel.no.permission"),
-                Arg.string("channel", "staff"));
+                Arg.component("channel", name("staff", guest)));
     }
 
     @Test
@@ -205,7 +205,7 @@ class ChannelPermissionLossTest {
         for (int count = 0; count < 2; count++) {
             assertThat(fire(server, sender, "private", sender, staff).isCancelled()).isTrue();
             new MessageAssertions(messages).assertMessage(sender, messages.key("chat.channel.no.permission"),
-                    Arg.string("channel", "staff"));
+                    Arg.component("channel", name("staff", sender)));
         }
         assertThat(fire(server, staff, "private", sender, staff).viewers()).containsExactly(staff);
         assertThat(sender.nextComponentMessage()).isNull();
@@ -286,14 +286,20 @@ class ChannelPermissionLossTest {
     private void define(String... namesAndPermissions) {
         var defined = new LinkedHashMap<String, Map<String, Object>>();
         for (int at = 0; at < namesAndPermissions.length; at += 2) {
-            defined.put(namesAndPermissions[at], new LinkedHashMap<>(Map.of("permission", namesAndPermissions[at + 1])));
+            defined.put(namesAndPermissions[at], new LinkedHashMap<>(Map.of("permission", namesAndPermissions[at + 1],
+                    "display-name", "&b[The " + namesAndPermissions[at] + "]")));
         }
         config.setChannels(defined);
     }
 
+    /** What players see as the name of a channel; a removed one has only its id. */
+    private Component name(String channel, PlayerMock player) {
+        return LegacyConfigText.sectionText(channels.getChannelDisplayName(channel, player));
+    }
+
     private void assertMoved(PlayerMock player, String key, String from, String to) {
-        new MessageAssertions(messages).assertMessage(player, messages.key(key), Arg.string("channel", from),
-                Arg.component("display", LegacyConfigText.sectionText(channels.getChannelDisplayName(to, player))));
+        new MessageAssertions(messages).assertMessage(player, messages.key(key), Arg.component("channel", name(from, player)),
+                Arg.component("display", name(to, player)));
         assertThat(player.nextComponentMessage()).as("told once").isNull();
         assertThat(channels.getPlayerChannel(player.getUniqueId())).isEqualTo(to);
     }

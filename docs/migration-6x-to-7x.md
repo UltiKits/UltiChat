@@ -34,8 +34,6 @@ The example text under `config/` remains configurable in its original YAML file,
 | `chat.channel.no.permission` | `&c你没有频道 {0} 的权限。` | `&cYou don't have permission for channel {0}.` |
 | `chat.channel.not.found` | `&c频道 '{0}' 不存在。` | `&cChannel '{0}' not found.` |
 | `chat.channel.removed.moved` | `&e频道 '{0}' 已不存在，你现在位于频道: {1}` | `&eThe channel '{0}' no longer exists. You are now in channel: {1}` |
-| `chat.channel.list.header` | `&6===== 聊天频道 =====` | `&6===== Chat Channels =====` |
-| `chat.channel.list.entry` | `&7- {0} &7({1})` | `&7- {0} &7({1})` |
 | `chat.channel.current` | `&7当前频道: {0}` | `&7Current channel: {0}` |
 | `chat.spam.cooldown` | `&c请稍等再发送消息。` | `&cPlease wait before sending another message.` |
 | `chat.spam.duplicate` | `&c请勿重复发送消息！` | `&cStop sending duplicate messages!` |

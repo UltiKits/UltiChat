@@ -48,8 +48,8 @@ class BuiltInConfigTextTest {
                 .isEqualTo("[Announcement] Welcome! Type /help for assistance.");
         assertThat(plain(chinese.nextComponentMessage(), chinese.locale()))
                 .isEqualTo("[公告] 欢迎！输入 /help 获取帮助。");
-        assertThat(server.dispatchCommand(english, "ch list")).isTrue();
-        assertThat(server.dispatchCommand(chinese, "ch list")).isTrue();
+        assertThat(server.dispatchCommand(english, "ch global")).isTrue();
+        assertThat(server.dispatchCommand(chinese, "ch global")).isTrue();
         assertThat(drain(english)).contains("[Global]");
         assertThat(drain(chinese)).contains("[全局]");
     }

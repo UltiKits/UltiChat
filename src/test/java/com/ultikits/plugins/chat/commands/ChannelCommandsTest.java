@@ -60,26 +60,6 @@ class ChannelCommandsTest {
     }
 
     @Test
-    void listsEveryChannelAndTheCurrentChannelWithLiteralArguments(ServerMock server) {
-        channels.available = List.of("global", "staff");
-        channels.current = "staff";
-        assertThat(server.dispatchCommand(player, "ch list")).isTrue();
-        reply("chat.channel.list.header");
-        reply("chat.channel.list.entry", display("&f[Global]"), Arg.string("channel", "global"));
-        reply("chat.channel.list.entry", display("&cStaff {1}"), Arg.string("channel", "staff"));
-        reply("chat.channel.current", display("&cStaff {1}"));
-        assertThat(player.nextComponentMessage()).isNull();
-    }
-
-    @Test
-    void emptyListSendsOnlyTheHeader(ServerMock server) {
-        channels.available = List.of();
-        assertThat(server.dispatchCommand(player, "channel list")).isTrue();
-        reply("chat.channel.list.header");
-        assertThat(player.nextComponentMessage()).isNull();
-    }
-
-    @Test
     void switchesToAValidChannel(ServerMock server) {
         assertThat(server.dispatchCommand(player, "ch local")).isTrue();
         assertThat(channels.current).isEqualTo("local");
@@ -97,7 +77,7 @@ class ChannelCommandsTest {
     @Test
     void nonPermittedChannelIsRefused(ServerMock server) {
         assertThat(server.dispatchCommand(player, "ch staff")).isTrue();
-        reply("chat.channel.no.permission", Arg.string("channel", "staff"));
+        reply("chat.channel.no.permission", Arg.component("channel", LegacyConfigText.text("&cStaff {1}")));
         assertThat(channels.lastSwitchedPlayer).isNull();
     }
 
@@ -122,9 +102,26 @@ class ChannelCommandsTest {
     }
 
     @Test
-    void helpSendsThreeChannelInstructions() {
+    void bareCommandOnTheConsoleShowsTheHelpOnly(ServerMock server) {
+        var console = server.getConsoleSender();
+        while (console.nextComponentMessage() != null) {
+            continue;
+        }
+        assertThat(server.dispatchCommand(console, "ch")).isTrue();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(console.nextComponentMessage()))
+                .isEqualTo(PlainTextComponentSerializer.plainText().serialize(
+                        messages.render(messages.key("chat.help.channel.header"), console)));
+        for (int line = 0; line < 3; line++) {
+            assertThat(console.nextComponentMessage()).isNotNull();
+        }
+        assertThat(console.nextComponentMessage()).isNull();
+    }
+
+    @Test
+    void helpSendsFourLinesOfChannelInstructions() {
         commands.handleHelp(player);
         reply("chat.help.channel.header");
+        reply("chat.help.channel.open");
         reply("chat.help.channel.list");
         reply("chat.help.channel.switch");
         assertThat(player.nextComponentMessage()).isNull();

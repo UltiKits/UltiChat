@@ -21,6 +21,8 @@ class UltiChatServerIT {
         server.assertCommandRegistered("channel");
         assertThat(server.console("uchat reload")).containsAnyOf(
                 "UltiChat configuration reloaded.", "UltiChat 配置已重新加载。");
+        assertThat(server.console("ch")).contains("/ch list").doesNotContain("Unknown command", "未知指令");
+        assertThat(server.console("uchat")).contains("/uchat reload").doesNotContain("Unknown command", "未知指令");
         assertThat(server.console("ch list")).containsAnyOf(
                 "This command can only be used by players.", "此命令只能由玩家使用。");
         assertThat(server.console("channel list")).containsAnyOf(

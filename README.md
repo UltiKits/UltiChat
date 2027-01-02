@@ -1,12 +1,12 @@
 # UltiChat
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.15.0-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
 智能聊天管理模块 / Smart Chat Management Module
 
-需要 UltiTools-API 7.8.0 或更高版本；如使用 PlaceholderAPI，请安装 2.12.3 或更高版本。
+需要 UltiTools-API 7.15.0 或更高版本；如使用 PlaceholderAPI，请安装 2.12.3 或更高版本。
 
-Requires UltiTools-API 7.8.0 or later (`api-version: 780`). Optional PlaceholderAPI integration requires version 2.12.3 or later.
+Requires UltiTools-API 7.15.0 or later (`api-version: 71500`). Optional PlaceholderAPI integration requires version 2.12.3 or later.
 
 从 UltiEssentials 提取的独立聊天功能模块，提供自动回复、聊天格式、公告广播、频道系统等 8 大功能。
 
@@ -51,7 +51,7 @@ Built-in texts display in each recipient's language without rewriting your setti
 
 | 命令 | 权限 | 说明 |
 |------|------|------|
-| `/ch list` | `ultichat.channel` | 列出可用频道 / List channels |
+| `/ch`, `/ch list` | `ultichat.channel` | 打开频道选择页，点一下切换 / Open the channel page, click to switch |
 | `/ch <name>` | `ultichat.channel` | 切换频道 / Switch channel |
 
 ## 配置 / Configuration
@@ -84,6 +84,17 @@ autoreply:
         - "say 欢迎 {player}"
       permission: ""
 ```
+
+`keyword` 为空或只有空格的规则不会触发；`response` 写了空文字（如 `""`）、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，
+`/uchat reload` 也会列出位置；文件不会被改动，其他规则照常。
+没有写 `response`、冒号后面留空或写成 `[]` 的规则不算在内：它仍会触发并开始冷却，但不发送回复，控制台也不提示。
+`response` 没有文字、但写了 `commands` 的规则照常触发：只执行命令，不发送空行。
+A rule with an empty or blank `keyword` never triggers, and neither does one whose `response` is an empty text, such as
+`""`, and that has no `commands`. The console names the rule and `/uchat reload` lists its place; the file is not changed and the other rules
+keep working.
+This does not cover a rule without `response`, with nothing after the colon, or with `[]`: it still triggers and starts
+the cooldown, but sends no reply, and the console does not name it.
+A rule whose `response` has no text but that has `commands` still triggers: it runs the commands and sends no empty line.
 
 规则匹配后立即开始冷却。UltiChat 等两刻（通常约 0.1 秒）让提问先显示，再发送回复，最后执行命令。
 玩家提问后几乎立刻下线时，命令仍会执行，但针对该玩家的命令可能因找不到人而不生效。4.0.7 将命令推迟到提问后约 0.1 秒执行，因此比以前更容易遇到这种情况。服务器严重卡顿时，回复仍可能先于提问显示。
@@ -186,6 +197,25 @@ features of DiscordSRV, so check their settings yourself:
 - Alerts in `alerts.yml` that a chat event triggers: they read the chat directly, whatever the channel. DiscordSRV enables
   no such alert by default.
 
+### 频道选择页 / Channel page
+
+`/ch` 或 `/ch list` 打开频道选择页：列出你有权限加入的频道、消息能传多远，并标出当前频道；带金锁的频道需要权限。点一下就切换，
+结果写在页里。每页 8 个频道。没有安装资源包的玩家看到普通对话框，内容相同。`/ch <频道>` 仍然直接切换；控制台不能打开这一页。
+
+`/ch` or `/ch list` opens a page with the channels you have permission to join, how far your messages reach and which
+one you are in; a gold lock marks a channel that needs a permission. Click one to switch; the page shows the result.
+Each page holds 8 channels. Players without the resource pack get a plain dialog with the same content. `/ch <name>`
+still switches directly; the console cannot open the page.
+
+### 表情 / Emojis
+
+表情默认只有管理员（OP）能用。要让普通玩家也能用，请在权限插件里给他们 `ultichat.emoji`，例如 LuckPerms：
+`/lp group default permission set ultichat.emoji true`。没有这个权限的玩家输入 `:heart:`，会原样显示 `:heart:`。
+
+Only operators can use emojis by default. To let other players use them, grant `ultichat.emoji` in your permission
+plugin, for example with LuckPerms: `/lp group default permission set ultichat.emoji true`. When a player without it types
+`:heart:`, the text stays `:heart:`.
+
 ## 权限 / Permissions
 
 | 权限 | 说明 |
@@ -193,7 +223,7 @@ features of DiscordSRV, so check their settings yourself:
 | `ultichat.admin` | 管理命令；默认仅 OP / Admin commands; operators by default |
 | `ultichat.channel` | 频道命令；默认所有玩家 / Channel commands; every player by default |
 | `ultichat.color` | 在聊天中输入颜色代码；表情映射里的颜色不需要 / Type colour codes in chat; not needed for the colours of an emoji mapping |
-| `ultichat.emoji` | 使用自定义表情 / Emoji shortcodes |
+| `ultichat.emoji` | 使用自定义表情；默认仅 OP / Emoji shortcodes; operators by default |
 | `ultichat.spam.bypass` | 豁免防刷屏 / Bypass anti-spam |
 | `ultichat.autoreply.bypass` | 不触发自动回复 / Bypass auto-reply |
 | 频道的 `permission` 值 / a channel's `permission` value | 加入并使用该频道（如出厂 staff 频道的 `ultichat.channel.staff`）/ Join and use that channel (e.g. `ultichat.channel.staff` for the shipped staff channel) |
@@ -284,6 +314,11 @@ invalid entries. For these unusual file shapes, edit `config/autoreply.yml` your
 
 ### Other limitations / 其他限制
 
+- **频道选择页 / Channel page:** 装了资源包时，频道名不显示颜色和下划线等样式；太长的名字会截断，鼠标悬停可看全名。频道从配置里删除后，
+  给玩家的提示写的是频道 id，因为显示名已经不在了。
+  With the resource pack, channel names have no colours or styles such as underline. A name that is too long is cut;
+  hover over it for the whole name. When a channel is deleted from the configuration, the notice to its players shows
+  the channel id, because the display name is gone.
 - **删除 `config/autoreply.yml` 之后 / After deleting `config/autoreply.yml`:** 请先执行 `/uchat reload`，再执行 `/uchat autoreply add`。否则文件会被重新创建且只包含新规则，出厂示例规则 `server-ip` 与 `rules-info` 不会恢复。
   Run `/uchat reload` before `/uchat autoreply add`; otherwise the file is recreated holding only the new rule and the shipped `server-ip` and `rules-info` example rules do not come back.
 
@@ -303,7 +338,7 @@ JAR 文件: `target/UltiChat-<version>.jar`
 mvn test
 ```
 
-737 tests; 97.53% line coverage and 90.77% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
+746 tests; 97.09% line coverage and 92.29% branch coverage (JaCoCo, `mvn -B -T 1 verify`).
 
 ## License / 许可证
 
