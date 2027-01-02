@@ -26,18 +26,24 @@ Requires UltiTools-API 7.15.0 or later. Before, 7.8.0 was enough, so update the 
 - `/ch list` 不再发送聊天列表，消息键 `chat.channel.list.header` 和 `chat.channel.list.entry` 随之删除。
   如果你改过这两条，请从消息文件里删掉。新页面使用 `chat.channels.*`。
 - Messages about a missing channel permission now show the channel's display name, such as `[Staff]`, not its id `staff`.
+  This is the `<channel>` in `chat.channel.no.permission`, `chat.channel.permission.lost` and
+  `chat.channel.permission.lost.not.sent`; texts you changed keep working.
 - 提示没有频道权限时，现在写频道的显示名（如 `[管理]`），不再写频道 id（`staff`）。
+  即 `chat.channel.no.permission`、`chat.channel.permission.lost` 和 `chat.channel.permission.lost.not.sent` 里的 `<channel>`；
+  你改过的文案照常可用。
 
 ### Fixed
 
 - `/uchat autoreply setkeyword <name>` without a keyword saved an empty one, and the rule then answered every message.
   `add <name>` without a reply saved an empty reply. Both now show the usage and change nothing.
 - Auto-reply rules that already have an empty keyword or reply in `config/autoreply.yml` no longer trigger. The console
-  names each one. Your file is not changed, and the other rules keep working.
+  names each one. Your file is not changed, and the other rules keep working. A rule without a reply that has `commands`
+  still runs them.
 - `/ch` and `/uchat` alone no longer say "unknown command" first.
 - `/uchat autoreply setkeyword <名>` 漏写关键词时会存成空值，之后每句聊天都触发这条规则；`add <名>` 漏写回复时会存成空回复。
   现在两条命令都会提示用法，不做任何更改。
 - `config/autoreply.yml` 里已有的空关键词、空回复规则不再触发，控制台会写明是哪一条。文件不会被改动，其他规则照常。
+  没有回复但写了 `commands` 的规则仍会执行命令。
 - 单独输入 `/ch` 或 `/uchat` 不再先提示「未知指令」。
 
 ### Documentation

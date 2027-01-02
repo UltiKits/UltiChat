@@ -85,10 +85,12 @@ autoreply:
       permission: ""
 ```
 
-`keyword` 为空或只有空格的规则不会触发；`response` 没有文字、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，文件不会被改动，其他规则照常。
+`keyword` 为空或只有空格的规则不会触发；`response` 没有文字、又没有 `commands` 的规则也不会。控制台会写明是哪条规则，
+`/uchat reload` 也会列出位置；文件不会被改动，其他规则照常。
 `response` 没有文字、但写了 `commands` 的规则照常触发：只执行命令，不发送空行。
 A rule with an empty or blank `keyword` never triggers, and neither does one whose `response` has no text and that has no
-`commands`. The console names the rule; the file is not changed and the other rules keep working.
+`commands`. The console names the rule and `/uchat reload` lists its place; the file is not changed and the other rules
+keep working.
 A rule whose `response` has no text but that has `commands` still triggers: it runs the commands and sends no empty line.
 
 规则匹配后立即开始冷却。UltiChat 等两刻（通常约 0.1 秒）让提问先显示，再发送回复，最后执行命令。
@@ -191,6 +193,16 @@ features of DiscordSRV, so check their settings yourself:
   read them all.
 - Alerts in `alerts.yml` that a chat event triggers: they read the chat directly, whatever the channel. DiscordSRV enables
   no such alert by default.
+
+### 频道选择页 / Channel page
+
+`/ch` 或 `/ch list` 打开频道选择页：列出你有权限加入的频道、消息能传多远，并标出当前频道；带金锁的频道需要权限。点一下就切换，
+结果写在页里。每页 8 个频道。没有安装资源包的玩家看到普通对话框，内容相同。`/ch <频道>` 仍然直接切换；控制台不能打开这一页。
+
+`/ch` or `/ch list` opens a page with the channels you have permission to join, how far your messages reach and which
+one you are in; a gold lock marks a channel that needs a permission. Click one to switch; the page shows the result.
+Each page holds 8 channels. Players without the resource pack get a plain dialog with the same content. `/ch <name>`
+still switches directly; the console cannot open the page.
 
 ### 表情 / Emojis
 
@@ -299,6 +311,11 @@ invalid entries. For these unusual file shapes, edit `config/autoreply.yml` your
 
 ### Other limitations / 其他限制
 
+- **频道选择页 / Channel page:** 装了资源包时，频道名不显示颜色和下划线等样式；太长的名字会截断，鼠标悬停可看全名。频道从配置里删除后，
+  给玩家的提示写的是频道 id，因为显示名已经不在了。
+  With the resource pack, channel names have no colours or styles such as underline. A name that is too long is cut;
+  hover over it for the whole name. When a channel is deleted from the configuration, the notice to its players shows
+  the channel id, because the display name is gone.
 - **删除 `config/autoreply.yml` 之后 / After deleting `config/autoreply.yml`:** 请先执行 `/uchat reload`，再执行 `/uchat autoreply add`。否则文件会被重新创建且只包含新规则，出厂示例规则 `server-ip` 与 `rules-info` 不会恢复。
   Run `/uchat reload` before `/uchat autoreply add`; otherwise the file is recreated holding only the new rule and the shipped `server-ip` and `rules-info` example rules do not come back.
 
