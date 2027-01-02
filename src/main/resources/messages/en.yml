@@ -38,7 +38,7 @@ chat.channels.hint.world: "Reaches players in this channel who are in your world
 chat.channels.hint.range: "Reaches players in this channel within <range> blocks of you."
 chat.channels.previous: "Previous page"
 chat.channels.next: "Next page"
-chat.channels.close: "Close"
+chat.channels.leave: "Leave"
 chat.spam.cooldown: "<red>Please wait before sending another message."
 chat.defaults.autoreply.server.ip: "Server address: play.example.com"
 chat.defaults.autoreply.rules.info: "Please check /rules for server rules."

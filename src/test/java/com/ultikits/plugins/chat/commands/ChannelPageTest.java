@@ -53,6 +53,8 @@ class ChannelPageTest {
     private PlayerMock player;
     /** Shows what a player without the resource pack gets. */
     private boolean plain;
+    /** The rectangles of the last page drawn. */
+    private List<List<Object>> drawn;
 
     @BeforeEach
     void setUp(ServerMock server) throws Exception {
@@ -97,6 +99,7 @@ class ChannelPageTest {
             var root = (Node.Stack<?>) ((UiComponent<?>) layout.root()).build(scope);
             assertThat(root.width()).isEqualTo(SignalPanel.WIDTH);
             assertThat(root.height()).isLessThanOrEqualTo(SignalPanel.MAX_HEIGHT);
+            drawn = boxes(root, scope, 0, 0);
             int bytes = new Gson().toJson(tree(root, scope, root.width(), root.height())).getBytes(StandardCharsets.UTF_8).length;
             System.out.println("Layout JSON " + bytes);
             assertThat(bytes).isLessThan(120 * 1024);
@@ -147,6 +150,23 @@ class ChannelPageTest {
         return pages.layout(player).orElseThrow(() -> new AssertionError("not drawn as a panel"));
     }
 
+    private List<String> hints(TestDialogs pages) {
+        return layout(pages).targets().stream().map(TestLayout.Target::hint).filter(java.util.Objects::nonNull).toList();
+    }
+
+    /** The rectangles of a drawing as x, y, width, height and colour, with the offsets of their parents added. */
+    private static List<List<Object>> boxes(Node<?> node, BuildScope scope, int x, int y) {
+        return switch (node) {
+            case UiComponent<?> component -> boxes(component.build(scope), scope, x, y);
+            case Node.Stack<?> stack -> stack.layers().stream()
+                    .flatMap(at -> boxes(at.child(), scope, x + at.x(), y + at.y()).stream()).toList();
+            case Node.Target<?> target -> boxes(target.child(), scope, x, y);
+            case Node.Box<?> box -> List.of(List.of(x, y, box.style().width(), box.style().height(),
+                    java.util.Objects.requireNonNullElse(box.style().fill(), -1)));
+            default -> List.of();
+        };
+    }
+
     private void click(TestDialogs pages, ServerMock server, String key) {
         new TestTime(server).advance(Duration.ofMillis(400));
         pages.clickKey(player, key);
@@ -178,7 +198,8 @@ class ChannelPageTest {
 
         click(pages, server, "channel-local");
         assertThat(current()).isEqualTo("local");
-        assertThat(layout(pages).lines()).containsExactly(en ? "Switched to channel: [Local]" : "已切换到频道: [本地]",
+        assertThat(layout(pages).lines()).containsExactly(en ? "Chat channels" : "聊天频道", en ? "2 channels" : "可用 2 个",
+                en ? "Switched to channel: [Local]" : "已切换到频道: [本地]",
                 en ? "[Global]" : "[全局]", en ? "Server-wide" : "全服",
                 en ? "Current" : "当前", en ? "[Local]" : "[本地]", en ? "Within 100 blocks" : "100 格以内");
         assertThat(player.nextComponentMessage()).isNull();
@@ -193,7 +214,38 @@ class ChannelPageTest {
         click(pages, server, "channel-staff");
         assertThat(current()).isEqualTo("global");
         assertThat(clickable(layout(pages))).containsExactly("channel-global", "channel-local");
-        assertThat(String.join("", layout(pages).lines())).contains("You don't have permission for channel staff.");
+        assertThat(String.join("", layout(pages).lines())).contains("You don't have permission for channel [Staff].");
+    }
+
+    @Test
+    void theResultHasItsOwnBarBelowTheHeader(ServerMock server, TestDialogs pages) {
+        run(server, "ch");
+        List<Object> header = List.of(0, 0, 288, 26, 0x2e335c);
+        assertThat(drawn).contains(header).noneMatch(box -> box.get(2).equals(288) && box.get(3).equals(14));
+        click(pages, server, "channel-local");
+        assertThat(drawn).contains(header, List.of(0, 30, 288, 14, 0x2e335c));
+        config.setChannels(Map.of("local", shipped.get("local")));
+        click(pages, server, "channel-global");
+        assertThat(drawn).contains(header, List.of(0, 30, 288, 14, 0x4a2a35));
+        assertThat(layout(pages).lines()).contains("Chat channels", "1 channel", "Channel '[Global]' not found.");
+    }
+
+    @Test
+    void thePageKeysHaveTheCommonSizeAndArrow(ServerMock server, TestDialogs pages) {
+        var defined = new LinkedHashMap<String, Map<String, Object>>();
+        for (int i = 1; i <= 9; i++) defined.put("c" + i, channel("C" + i, "", -1, true));
+        config.setChannels(defined);
+        run(server, "ch");
+        for (int key : new int[]{182, 261}) {
+            assertThat(drawn).anyMatch(box -> box.subList(0, 4).equals(List.of(key, 141, 27, 16)));
+            var arrow = drawn.stream().filter(box -> (int) box.get(0) > key && (int) box.get(0) < key + 27
+                    && (int) box.get(1) > 141 && (int) box.get(3) == 1).toList();
+            assertThat(arrow).hasSize(7);
+            int left = arrow.stream().mapToInt(box -> (int) box.get(0)).min().orElseThrow();
+            int right = arrow.stream().mapToInt(box -> (int) box.get(0) + (int) box.get(2)).max().orElseThrow();
+            assertThat(List.of(left - key, right - left)).containsExactly(11, 5);
+        }
+        assertThat(layout(pages).lines()).contains("1/2");
     }
 
     @Test
@@ -202,7 +254,7 @@ class ChannelPageTest {
         player.addAttachment(server.getPluginManager().getPlugin("UltiTools"), "ultichat.channel", false);
         click(pages, server, "channel-local");
         assertThat(current()).isEqualTo("global");
-        assertThat(String.join("", layout(pages).lines())).contains("You don't have permission for channel local.");
+        assertThat(String.join("", layout(pages).lines())).contains("You don't have permission for channel [Local].");
     }
 
     @Test
@@ -212,7 +264,7 @@ class ChannelPageTest {
         click(pages, server, "channel-local");
         assertThat(current()).isEqualTo("global");
         assertThat(clickable(layout(pages))).containsExactly("channel-global");
-        assertThat(String.join("", layout(pages).lines())).contains("Channel 'local' not found.");
+        assertThat(String.join("", layout(pages).lines())).contains("Channel '[Local]' not found.");
     }
 
     @Test
@@ -243,11 +295,11 @@ class ChannelPageTest {
         run(server, "ch");
         assertThat(clickable(layout(pages))).hasSize(9).contains("channel-c8", "pager.NEXT").doesNotContain("pager.PREVIOUS");
         click(pages, server, "pager.NEXT");
-        assertThat(layout(pages).lines()).contains("2 / 3");
+        assertThat(layout(pages).lines()).contains("2/3");
         click(pages, server, "channel-c9");
         assertThat(current()).isEqualTo("c9");
-        assertThat(layout(pages).lines()).contains("2 / 3");
-        assertThat(String.join("", layout(pages).lines())).contains("W".repeat(30) + "9]");
+        assertThat(layout(pages).lines()).contains("2/3");
+        assertThat(hints(pages)).anyMatch(hint -> hint.contains("W".repeat(30) + "9]"));
         click(pages, server, "pager.NEXT");
         assertThat(clickable(layout(pages))).containsExactly("channel-c17", "pager.PREVIOUS");
         click(pages, server, "pager.PREVIOUS");
@@ -276,7 +328,7 @@ class ChannelPageTest {
         assertThat(layout(pages).lines()).allSatisfy(line -> assertThat(line).doesNotContain("&n", "\n"));
         click(pages, server, "channel-c0");
         assertThat(clickable(layout(pages))).isEqualTo(keys);
-        assertThat(String.join("", layout(pages).lines())).contains("Long label ".repeat(18) + " more");
+        assertThat(hints(pages)).as("a cut result is whole in its tooltip").contains("Long label ".repeat(18) + " more");
     }
 
     @Test
@@ -298,14 +350,15 @@ class ChannelPageTest {
         var shown = pages.current(player).orElseThrow();
         assertThat(shown.title()).isEqualTo("Chat channels");
         assertThat(shown.body()).containsExactly("Current channel: [Global]");
-        assertThat(shown.buttons()).contains("[Global] · Server-wide", "[Local] · Within 100 blocks",
-                "[Staff] · Server-wide", "[A very lon... · Same world");
+        assertThat(shown.buttons()).containsExactly("[Global] · Current", "[Local] · Within 100 blocks",
+                "[Staff] · Server-wide", "[A very lon... · Same world", "Leave");
         new TestTime(server).advance(Duration.ofMillis(400));
         pages.clickName(player, "[Staff] · Server-wide");
         new TestTime(server).advanceTicks(2);
         assertThat(current()).isEqualTo("staff");
         assertThat(pages.current(player).orElseThrow().body())
-                .containsExactly("Switched to channel: [Staff]", "Current channel: [Staff]");
+                .containsExactly("Switched to channel: [Staff]");
+        assertThat(pages.current(player).orElseThrow().buttons()).contains("[Global] · Server-wide", "[Staff] · Current");
     }
 
     @Test
@@ -314,7 +367,8 @@ class ChannelPageTest {
         config.setChannels(Map.of());
         run(server, "ch");
         assertThat(pages.current(player).orElseThrow().body()).containsExactly("There is no channel you can use.");
-        pages.clickName(player, "Close");
+        assertThat(pages.current(player).orElseThrow().buttons()).as("the kit lists the only key twice").containsOnly("Leave");
+        pages.click(player, com.ultikits.ultitools.ui.Ack.ACK);
         new TestTime(server).advanceTicks(2);
         assertThat(pages.current(player)).isEmpty();
     }

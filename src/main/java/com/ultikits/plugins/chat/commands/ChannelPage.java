@@ -1,7 +1,6 @@
 package com.ultikits.plugins.chat.commands;
 
 import com.ultikits.plugins.chat.service.ChannelService;
-import com.ultikits.plugins.chat.text.LegacyConfigText;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.text.Arg;
@@ -10,6 +9,7 @@ import com.ultikits.ultitools.text.Text;
 import com.ultikits.ultitools.ui.Choice;
 import com.ultikits.ultitools.ui.ChoiceOption;
 import com.ultikits.ultitools.ui.Layout;
+import com.ultikits.ultitools.ui.Notice;
 import com.ultikits.ultitools.ui.UiPage;
 import com.ultikits.ultitools.ui.UiService;
 import com.ultikits.ultitools.ui.layout.Theme;
@@ -31,21 +31,20 @@ public class ChannelPage {
     @Autowired private UiService ui;
     @Autowired private Messages messages;
 
-    private sealed interface Action { }
+    private record Pick(String channel, Component name) { }
 
-    private record Pick(String channel) implements Action { }
+    private record Turn(int page) { }
 
-    private record Turn(int page) implements Action { }
+    private record State(int page, Answer answer) { }
 
-    private enum Exit implements Action { CLOSE }
-
-    private record State(int page, Text status) { }
+    /** What a switch says to the player, and whether it happened. */
+    record Answer(Text text, boolean done) { }
 
     /** A channel as this player sees it; {@code name} keeps the colours the operator wrote. */
     private record Row(String id, Component name, String label, Text reach, Text hint, boolean locked, boolean current) { }
 
     public void open(Player viewer) {
-        UiPage.of(new State(1, null)).<Action>view(state -> view(viewer, state))
+        UiPage.of(new State(1, null)).<Object>view(state -> view(viewer, state))
                 .on((state, action) -> act(viewer, state, action)).show(ui, viewer);
     }
 
@@ -53,33 +52,37 @@ public class ChannelPage {
      * Switches {@code player} to {@code channel} if it exists and the player may use it, for {@code /ch <name>} and for
      * a click, which can come long after the page was drawn.
      *
-     * @return the answer for the player
+     * @param named what the player called the channel, for the answer when it does not exist
      */
-    Text switchTo(Player player, String channel) {
+    Answer switchTo(Player player, String channel, Component named) {
         if (channels.getChannelDef(channel) == null) {
-            return Text.of(messages.key("chat.channel.not.found"), Arg.string("channel", channel));
+            return new Answer(Text.of(messages.key("chat.channel.not.found"), Arg.component("channel", named)), false);
         }
         if (!channels.hasChannelPermission(player, channel)) {
-            return Text.of(messages.key("chat.channel.no.permission"), Arg.string("channel", channel));
+            return refused(player, channel);
         }
         channels.setPlayerChannel(player.getUniqueId(), channel);
-        return Text.of(messages.key("chat.channel.switched"), Arg.component("display", name(channel, player)));
+        return new Answer(Text.of(messages.key("chat.channel.switched"),
+                Arg.component("display", channels.displayName(channel, player))), true);
     }
 
-    private Optional<State> act(Player viewer, State state, Action action) {
-        if (!viewer.isOnline() || viewer.isDead() || action == Exit.CLOSE) {
+    private Answer refused(Player player, String channel) {
+        return new Answer(Text.of(messages.key("chat.channel.no.permission"),
+                Arg.component("channel", channels.displayName(channel, player))), false);
+    }
+
+    private Optional<State> act(Player viewer, State state, Object action) {
+        if (!viewer.isOnline() || viewer.isDead()) {
             return UiPage.end();
         }
         if (action instanceof Turn(int page)) {
             return UiPage.next(new State(page, null));
         }
-        String channel = ((Pick) action).channel();
-        return UiPage.next(new State(state.page(), viewer.hasPermission("ultichat.channel") ? switchTo(viewer, channel)
-                : Text.of(messages.key("chat.channel.no.permission"), Arg.string("channel", channel))));
-    }
-
-    private Component name(String channel, Player viewer) {
-        return LegacyConfigText.sectionText(channels.getChannelDisplayName(channel, viewer));
+        if (!(action instanceof Pick pick)) {
+            return UiPage.end();
+        }
+        return UiPage.next(new State(state.page(), viewer.hasPermission("ultichat.channel")
+                ? switchTo(viewer, pick.channel(), pick.name()) : refused(viewer, pick.channel())));
     }
 
     /** The text without colours and styles: a panel cannot draw underlined or italic text. */
@@ -88,12 +91,8 @@ public class ChannelPage {
     }
 
     private Row row(String id, Player viewer, String current) {
-        Component name = name(id, viewer);
+        Component name = channels.displayName(id, viewer);
         String label = PlainTextComponentSerializer.plainText().serialize(name).replaceAll("\\R", " ").strip();
-        if (label.isEmpty()) {
-            name = Component.text(id);
-            label = id;
-        }
         var definition = channels.getChannelDef(id);
         var reach = ChannelService.reachOf(definition);
         Arg range = Arg.number("range", reach.range());
@@ -115,7 +114,7 @@ public class ChannelPage {
                 Arg.string("channel", id)), locked, id.equals(current));
     }
 
-    private Layout<Action> view(Player viewer, State state) {
+    private Layout<Object> view(Player viewer, State state) {
         String current = channels.getPlayerChannel(viewer.getUniqueId());
         List<String> ids = channels.getAvailableChannels(viewer);
         int total = Math.max(1, Math.ceilDiv(ids.size(), PER_PAGE));
@@ -128,17 +127,23 @@ public class ChannelPage {
         Text empty = Text.of(messages.key("chat.channels.empty"));
         Text previous = Text.of(messages.key("chat.channels.previous"));
         Text next = Text.of(messages.key("chat.channels.next"));
-        Text number = Text.plain(page + " / " + total);
-        Action back = page > 1 ? new Turn(page - 1) : null;
-        Action forward = page < total ? new Turn(page + 1) : null;
+        Text number = Text.plain(page + "/" + total);
+        Turn back = page > 1 ? new Turn(page - 1) : null;
+        Turn forward = page < total ? new Turn(page + 1) : null;
 
-        var plain = Choice.<Action>builder(title).theme(Theme.DARK).columns(2);
-        if (state.status() != null) plain.addBody(state.status());
-        if (rows.isEmpty()) plain.addBody(empty).option(Exit.CLOSE, Text.of(messages.key("chat.channels.close")));
-        else plain.addBody(Text.of(messages.key("chat.channel.current"), Arg.component("display", name(current, viewer))));
+        Answer result = state.answer();
+        Text here = Text.of(messages.key("chat.channels.current"));
+
+        Text leave = Text.of(messages.key("chat.channels.leave"));
+        var plain = Choice.<Object>builder(title).theme(Theme.DARK).columns(2).cancel(leave);
+        // One line above the buttons: with two, the keys of a full page need scrolling.
+        if (result != null) plain.addBody(result.text());
+        else plain.addBody(Text.of(messages.key("chat.channel.current"),
+                Arg.component("display", channels.displayName(current, viewer))));
         if (total > 1) plain.addBody(number);
         for (Row row : rows) {
-            plain.option(ChoiceOption.<Action>builder(new Pick(row.id()), shortName(row)).detail(row.reach())
+            plain.option(ChoiceOption.<Object>builder(new Pick(row.id(), row.name()), shortName(row))
+                    .detail(row.current() ? here : row.reach())
                     .tooltip(row.hint()).build());
         }
         if (back != null) plain.option(back, previous);
@@ -147,27 +152,34 @@ public class ChannelPage {
         boolean pager = total > 1;
         Text heading = panel(title, viewer);
         Text amount = panel(count, viewer);
-        Text answer = state.status() == null ? null : panel(state.status(), viewer);
+        Text answer = result == null ? null : panel(result.text(), viewer);
         Text none = panel(empty, viewer);
-        Text badge = panel(Text.of(messages.key("chat.channels.current")), viewer);
+        Text badge = panel(here, viewer);
         Text backName = panel(previous, viewer);
         Text nextName = panel(next, viewer);
         List<Row> drawn = rows.stream().map(row -> new Row(row.id(), row.name(), row.label(), panel(row.reach(), viewer),
                 panel(row.hint(), viewer), row.locked(), row.current())).toList();
-        return SignalPanel.page(heading, plain.build(), scope -> {
-            var panel = new SignalPanel<Action>(scope, SignalPanel.WIDTH,
-                    SignalPanel.height(scope, answer, Math.ceilDiv(drawn.size(), 2), pager));
-            if (answer == null) panel.header(heading, amount);
-            else panel.result(answer);
+        return SignalPanel.page(heading, rows.isEmpty() ? nothing(title, result, empty, leave) : plain.build(), scope -> {
+            var panel = new SignalPanel<Object>(scope, SignalPanel.WIDTH,
+                    SignalPanel.height(answer != null, Math.ceilDiv(drawn.size(), 2), pager));
+            panel.header(heading, amount);
+            if (answer != null) panel.result(answer, result.done());
             if (drawn.isEmpty()) panel.empty(none);
             for (int i = 0; i < drawn.size(); i++) {
                 Row row = drawn.get(i);
                 panel.card(i, drawn.size(), pager, Text.plain(row.label()), row.reach(), row.current() ? badge : null,
-                        row.locked(), "channel-" + row.id(), row.hint(), new Pick(row.id()));
+                        row.locked(), "channel-" + row.id(), row.hint(), new Pick(row.id(), row.name()));
             }
             if (pager) panel.pager(backName, back, number, nextName, forward);
             return panel.canvas.build();
         });
+    }
+
+    /** A choice needs an option, so a player without a channel gets a notice. */
+    private static Notice nothing(Text title, Answer result, Text empty, Text leave) {
+        var notice = Notice.builder(title).theme(Theme.DARK).button(leave);
+        if (result != null) notice.addBody(result.text());
+        return notice.addBody(empty).build();
     }
 
     private static Text shortName(Row row) {

@@ -36,7 +36,7 @@ class DoubledApostropheTest {
         }
         assertThat(server.dispatchCommand(player, "ch staff")).isTrue();
         new MessageAssertions(messages).assertMessage(player, messages.key("chat.channel.no.permission"),
-                Arg.string("channel", "staff"));
+                Arg.component("channel", net.kyori.adventure.text.Component.text("[Staff]", net.kyori.adventure.text.format.NamedTextColor.RED)));
         assertThat(Files.readString(old)).isEqualTo(original);
     }
 

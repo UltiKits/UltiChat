@@ -10,6 +10,7 @@ import com.ultikits.ultitools.annotations.command.CmdParam;
 import com.ultikits.ultitools.annotations.command.CmdSender;
 import com.ultikits.ultitools.annotations.command.CmdTarget;
 import com.ultikits.ultitools.text.Messages;
+import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -78,7 +79,7 @@ public class ChannelCommands extends BaseCommandExecutor {
             messages.send(sender, messages.key("chat.player.only"));
             return;
         }
-        messages.send(sender, page.switchTo((Player) sender, name));
+        messages.send(sender, page.switchTo((Player) sender, name, Component.text(name)).text());
     }
 
     @Override

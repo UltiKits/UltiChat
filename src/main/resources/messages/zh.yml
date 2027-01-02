@@ -38,7 +38,7 @@ chat.channels.hint.world: "这个频道里和你在同一世界的玩家能看�
 chat.channels.hint.range: "这个频道里离你 <range> 格以内的玩家能看到。"
 chat.channels.previous: "上一页"
 chat.channels.next: "下一页"
-chat.channels.close: "关闭"
+chat.channels.leave: "离开"
 chat.spam.cooldown: "<red>请稍等再发送消息。"
 chat.spam.duplicate: "<red>请勿重复发送消息！"
 chat.spam.caps: "<red>请减少大写字母的使用。"

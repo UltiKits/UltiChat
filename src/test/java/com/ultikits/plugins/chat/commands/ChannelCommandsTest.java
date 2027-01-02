@@ -77,7 +77,7 @@ class ChannelCommandsTest {
     @Test
     void nonPermittedChannelIsRefused(ServerMock server) {
         assertThat(server.dispatchCommand(player, "ch staff")).isTrue();
-        reply("chat.channel.no.permission", Arg.string("channel", "staff"));
+        reply("chat.channel.no.permission", Arg.component("channel", LegacyConfigText.text("&cStaff {1}")));
         assertThat(channels.lastSwitchedPlayer).isNull();
     }
 

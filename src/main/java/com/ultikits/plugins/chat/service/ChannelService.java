@@ -7,7 +7,9 @@ import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -106,7 +108,7 @@ public class ChannelService {
             } else if (player != null) {
                 // One pass: a channel name is the operator's own text, shown as written.
                 messages.send(player, messages.key("chat.channel.removed.moved"), Arg.string("channel", current),
-                        Arg.component("display", LegacyConfigText.sectionText(getChannelDisplayName(target, player))));
+                        Arg.component("display", displayName(target, player)));
             }
         }
     }
@@ -169,6 +171,12 @@ public class ChannelService {
         String key = builtInDisplayKey(channel);
         return key == null ? getChannelDisplayName(channel) : LegacyComponentSerializer.legacySection()
                 .serialize(messages.render(messages.key(key), viewer));
+    }
+
+    /** The name to show {@code viewer}; the id if the display name has no text or the channel is not defined. */
+    public Component displayName(String channel, Audience viewer) {
+        Component name = LegacyConfigText.sectionText(getChannelDisplayName(channel, viewer));
+        return PlainTextComponentSerializer.plainText().serialize(name).isBlank() ? Component.text(channel) : name;
     }
 
     public String builtInDisplayKey(String channel) {
@@ -339,7 +347,8 @@ public class ChannelService {
             return false;
         }
         if (!moveWithoutPermission(sender, channel, "chat.channel.permission.lost.not.sent")) {
-            messages.send(sender, messages.key("chat.channel.no.permission"), Arg.string("channel", channel));
+            messages.send(sender, messages.key("chat.channel.no.permission"),
+                    Arg.component("channel", displayName(channel, sender)));
         }
         return true;
     }
@@ -361,8 +370,8 @@ public class ChannelService {
         // A switch made while the message waited for the server thread stands.
         String now = playerChannels.compute(player.getUniqueId(),
                 (id, current) -> current == null || current.equals(from) ? target : current);
-        messages.send(player, messages.key(key), Arg.string("channel", from),
-                Arg.component("display", LegacyConfigText.sectionText(getChannelDisplayName(now, player))));
+        messages.send(player, messages.key(key), Arg.component("channel", displayName(from, player)),
+                Arg.component("display", displayName(now, player)));
         return true;
     }
 

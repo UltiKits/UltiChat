@@ -1,9 +1,9 @@
 package com.ultikits.plugins.chat.commands;
 
 import com.ultikits.ultitools.text.Text;
-import com.ultikits.ultitools.ui.Choice;
 import com.ultikits.ultitools.ui.Layout;
 import com.ultikits.ultitools.ui.UiIcon;
+import com.ultikits.ultitools.ui.UiIntent;
 import com.ultikits.ultitools.ui.layout.BuildScope;
 import com.ultikits.ultitools.ui.layout.Canvas;
 import com.ultikits.ultitools.ui.layout.FontSize;
@@ -13,9 +13,6 @@ import com.ultikits.ultitools.ui.layout.Shape;
 import com.ultikits.ultitools.ui.layout.Theme;
 import com.ultikits.ultitools.ui.layout.UiComponent;
 import org.bukkit.Material;
-
-import java.util.ArrayList;
-import java.util.List;
 
 import static com.ultikits.ultitools.ui.layout.FontSize.BODY;
 import static com.ultikits.ultitools.ui.layout.FontSize.MEDIUM;
@@ -28,19 +25,19 @@ final class SignalPanel<A> {
     static final int MAX_HEIGHT = 162;
     private static final int INK = 0x151929, CARD = 0x252c41, WHITE = 0xfff9ee, MUTED = 0xc0c9df,
         SIGNAL = 0xb4beff, NIGHT = 0x2e335c, GOLD = 0xffdb87, GREEN = 0x91edb4;
-    private static final int RESULT_LINES = 6;
+    private static final int LIST_TOP = 31, RESULT_LIST_TOP = 48;
     private static final int PAGER_TOP = 141;
     private static final Node<?> TOWER = tower();
     final Canvas.Builder<A> canvas;
     private final BuildScope scope;
-    private int listTop = 31;
+    private int listTop = LIST_TOP;
 
     SignalPanel(BuildScope scope, int width, int height) {
         this.scope = scope;
         canvas = Canvas.builder(width, height);
     }
 
-    static <A> Layout<A> page(Text title, Choice<A> plain, UiComponent<A> drawing) {
+    static <A> Layout<A> page(Text title, UiIntent<? extends A> plain, UiComponent<A> drawing) {
         return Layout.<A>builder(title).theme(Theme.DARK).noTitle()
             .style(LayoutPart.PLATE, (style, state) -> style.fill(INK).border(0x57647d))
             .style(LayoutPart.LEAVE, (style, state) -> style.fill(CARD).textColor(MUTED)
@@ -48,36 +45,16 @@ final class SignalPanel<A> {
             .fallback(plain).root(drawing).build();
     }
 
-    /** The height of a page with {@code rows} rows of cards below a result of {@code text}, or a header for null. */
-    static int height(BuildScope scope, Text text, int rows, boolean pager) {
+    /** The height of a page with {@code rows} rows of cards below the header and, if {@code result}, a result. */
+    static int height(boolean result, int rows, boolean pager) {
         if (pager) return MAX_HEIGHT;
-        int top = text == null ? 31 : resultHeight(wrap(scope, text).size()) + 4;
+        int top = result ? RESULT_LIST_TOP : LIST_TOP;
         return Math.min(MAX_HEIGHT, rows == 0 ? top + 57 : top + 1 + rows * 27);
-    }
-
-    private static int resultHeight(int lines) {
-        return Math.max(27, lines * 9);
     }
 
     /** One line without the codes and line breaks that would hide text or turn the page into a plain dialog. */
     private static String clean(BuildScope scope, Text text) {
         return scope.plain(text).replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R", " ").strip();
-    }
-
-    private static List<Text> wrap(BuildScope scope, Text text) {
-        String value = clean(scope, text);
-        var lines = new ArrayList<Text>();
-        for (int start = 0; start < value.length();) {
-            int end = start;
-            while (end < value.length()) {
-                int next = value.offsetByCodePoints(end, 1);
-                if (scope.width(Text.plain(value.substring(start, next)), SMALL, false) > 256) break;
-                end = next;
-            }
-            lines.add(Text.plain(value.substring(start, end)));
-            start = end;
-        }
-        return lines;
     }
 
     private Text fit(Text text, int width, FontSize size, boolean bold) {
@@ -106,20 +83,16 @@ final class SignalPanel<A> {
         label(end, 9, info, BODY, SIGNAL, false);
     }
 
-    /** Shows the whole result in place of the header. */
-    void result(Text status) {
-        var lines = wrap(scope, status);
-        // Longer texts need the plain dialog, which shows them whole.
-        if (lines.size() > RESULT_LINES) throw new IllegalArgumentException("Result exceeds the panel");
-        int h = resultHeight(lines.size());
-        listTop = h + 4;
-        tile(0, 0, WIDTH, h, NIGHT);
-        canvas.at(6, (h - 16) / 2, Node.icon(UiIcon.item(Material.WRITABLE_BOOK), 16));
-        int y = (h - lines.size() * 9) / 2;
-        for (Text line : lines) {
-            label(26, y, line, SMALL, WHITE, false);
-            y += 9;
-        }
+    /** A bar below the header; a text that is too long for it is whole in the tooltip. */
+    void result(Text status, boolean done) {
+        listTop = RESULT_LIST_TOP;
+        var bar = new SignalPanel<A>(scope, WIDTH, 14);
+        bar.tile(0, 0, WIDTH, 14, done ? NIGHT : 0x4a2a35);
+        Text line = fit(status, 274, BODY, false);
+        bar.label(7, 3, line, BODY, done ? GREEN : 0xffa39b, false);
+        String whole = clean(scope, status);
+        Node<A> node = bar.canvas.build();
+        canvas.at(0, 30, whole.equals(scope.plain(line)) ? node : Node.hover(line, Text.plain(whole), node).key("result"));
     }
 
     void empty(Text text) {
@@ -172,11 +145,10 @@ final class SignalPanel<A> {
         var b = new SignalPanel<A>(scope, 27, 16);
         b.tile(0, 0, 27, 16, action == null ? CARD : 0x30394f);
         int color = action == null ? 0x57647d : SIGNAL;
-        int tail = next ? 12 : 14;
-        b.rect(tail, 6, 1, 2, color);
-        b.rect(tail, 9, 1, 2, color);
-        b.rect(13, 7, 1, 3, color);
-        b.rect(next ? 14 : 12, 8, 1, 1, color);
+        for (int i = 0; i < 7; i++) {
+            int step = Math.min(i, 6 - i);
+            b.rect(11 + (next ? step : 3 - step), 5 + i, 2, 1, color);
+        }
         Node<A> key = b.canvas.build();
         if (action != null) key = Node.target(name, action, key).key(next ? "pager.NEXT" : "pager.PREVIOUS");
         canvas.at(x, PAGER_TOP, key);

@@ -25,6 +25,8 @@ Requires UltiTools-API 7.15.0 or later. Before, 7.8.0 was enough, so update the 
   `chat.channels.*` keys.
 - `/ch list` 不再发送聊天列表，消息键 `chat.channel.list.header` 和 `chat.channel.list.entry` 随之删除。
   如果你改过这两条，请从消息文件里删掉。新页面使用 `chat.channels.*`。
+- Messages about a missing channel permission now show the channel's display name, such as `[Staff]`, not its id `staff`.
+- 提示没有频道权限时，现在写频道的显示名（如 `[管理]`），不再写频道 id（`staff`）。
 
 ### Fixed
 
