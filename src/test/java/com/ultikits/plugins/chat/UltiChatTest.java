@@ -331,6 +331,37 @@ class UltiChatTest {
     }
 
     @Test
+    void rulesWithoutAKeywordOrReplyAreNamedAndDoNotAffectTheOthers(ServerMock server, UltiChatWarningLog logs) throws IOException {
+        String rules = """
+                blank: {keyword: "", response: blank}
+                spaces: {keyword: "   ", response: spaces, mode: regex}
+                none: {response: none}
+                mute: {keyword: hello, response: ""}
+                lines: {keyword: hello, response: ["", "  "]}
+                works: {keyword: hello, response: ["", hi]}
+                runs: {keyword: bye, response: "", commands: say bye}
+                """;
+        rulesText(rules);
+        var entries = reloadLogs(server, logs);
+        assertThat(entries).hasSize(5).allMatch(line -> line.contains(file("autoreply").getPath()));
+        assertThat(entries.get(0)).contains("'blank'", "keyword");
+        assertThat(entries.get(1)).contains("'spaces'", "keyword");
+        assertThat(entries.get(2)).contains("'none'", "keyword");
+        assertThat(entries.get(3)).contains("'mute'", "response");
+        assertThat(entries.get(4)).contains("'lines'", "response");
+        assertThat(warningReply()).contains("disabled: config/autoreply.yml:autoreply.rules.blank.keyword",
+                "disabled: config/autoreply.yml:autoreply.rules.mute.response");
+        assertThat(autoReplies.findMatch("good morning   all")).isNull();
+        assertThat(autoReplies.findMatch("hello").getKey()).isEqualTo("works");
+        assertThat(autoReplies.getResponse(autoReplies.findMatch("hello").getValue())).containsExactly("", "hi");
+        var runs = autoReplies.findMatch("bye").getValue();
+        assertThat(autoReplies.getResponse(runs)).isEmpty();
+        assertThat(autoReplies.getCommands(runs)).containsExactly("say bye");
+        // The framework adds its setting comments above; the operator's rules stay byte for byte.
+        assertThat(Files.readString(file("autoreply").toPath())).endsWith(rules.indent(4));
+    }
+
+    @Test
     void combinedWarningsUseOneBoundedLineAndRemainderCount(ServerMock server) throws IOException {
         for (int index = 0; index < 7; index++) {
             rule("bad" + index, "unknown", "hello");

@@ -78,6 +78,22 @@ class ChatAdminCommandsTest {
         assertThat(replies.getRules()).containsKeys("server-ip", "rules-info").doesNotContainKey("welcome");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void aMissingKeywordOrReplyIsRefusedWithTheUsage(String rest, ServerMock server) throws Exception {
+        String before = Files.readString(rulesPath);
+        run(server, "autoreply setkeyword server-ip" + rest);
+        reply("chat.autoreply.keyword.missing");
+        reply("chat.help.admin.autoreply.setkeyword");
+        run(server, "autoreply add silent" + rest);
+        reply("chat.autoreply.response.missing");
+        reply("chat.help.admin.autoreply.add");
+        assertThat(operator.nextComponentMessage()).isNull();
+        assertThat(replies.getRules().get("server-ip").get("keyword")).isEqualTo("server IP");
+        assertThat(replies.getRules()).doesNotContainKey("silent");
+        assertThat(Files.readString(rulesPath)).isEqualTo(before);
+    }
+
     @Test
     void rejectsDottedDuplicateAndMissingNames(ServerMock server) {
         run(server, "autoreply add play.example hi");

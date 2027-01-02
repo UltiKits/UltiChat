@@ -222,6 +222,7 @@ public class UltiChat extends UltiToolsPlugin {
      * (maintainer decision 2026-09-27: refuse and name; a setting falls back to its default with a
      * warning). A boss-bar colour or mention sound that names none is replaced by the shipped one;
      * a response line or command that is not text is left out;
+     * a rule whose keyword or whole response is blank never replies;
      * an auto-reply mode other than contains, exact or regex matches as contains; a regular
      * expression that does not compile makes its rule never fire. Before, each happened silently.
      * Every value is the operator's own text, so each line is filled in one pass.
@@ -250,6 +251,13 @@ public class UltiChat extends UltiToolsPlugin {
                 continue;
             }
             warnAboutIgnoredEntries(file, rule.getKey(), def);
+            String unusable = AutoReplyService.unusableKey(rule.getKey(), def);
+            if (unusable != null) {
+                addReloadWarning("chat.config.reload.warning.disabled",
+                        "config/autoreply.yml:autoreply.rules." + rule.getKey() + "." + unusable);
+                getLogger().warn(ChatText.log(messages, "chat.log.autoreply.blank",
+                        Arg.string("file", file), Arg.string("rule", rule.getKey()), Arg.string("key", unusable)));
+            }
             if (def.get("mode") == null) {
                 continue;
             }

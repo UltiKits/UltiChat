@@ -105,7 +105,7 @@ public class AutoReplyService {
 
             for (Map.Entry<String, Map<String, Object>> entry : rules.entrySet()) {
                 Map<String, Object> rule = entry.getValue();
-                if (rule == null) {
+                if (rule == null || unusableKey(entry.getKey(), rule) != null) {
                     continue;
                 }
 
@@ -116,8 +116,7 @@ public class AutoReplyService {
                             .anyMatch(keyword -> matches(message, keyword, mode, caseSensitive))) {
                         return new AbstractMap.SimpleImmutableEntry<>(entry.getKey(), new LinkedHashMap<>(rule));
                     }
-                } else if (rule.get("keyword") != null
-                        && matches(message, rule.get("keyword").toString(), mode, caseSensitive)) {
+                } else if (matches(message, rule.get("keyword").toString(), mode, caseSensitive)) {
                     return new AbstractMap.SimpleImmutableEntry<>(entry.getKey(), new LinkedHashMap<>(rule));
                 }
             }
@@ -136,13 +135,35 @@ public class AutoReplyService {
     }
 
     /**
-     * Get the response lines of a rule: a list, or a single value as one line.
+     * Get the response lines of a rule: a list, or a single value as one line. Blank lines between others are kept;
+     * a response of blank lines only is no response.
      *
      * @param rule the rule map
      * @return the lines that are text, or an empty list if none
      */
-    public List<String> getResponse(Map<String, Object> rule) {
-        return rule == null ? Collections.emptyList() : texts(rule.get("response"));
+    public static List<String> getResponse(Map<String, Object> rule) {
+        List<String> lines = rule == null ? Collections.emptyList() : texts(rule.get("response"));
+        return lines.stream().allMatch(String::isBlank) ? Collections.emptyList() : lines;
+    }
+
+    /**
+     * The key that keeps a rule from ever replying: {@code keyword} when it is missing or blank, since a blank one is
+     * contained in every message; {@code response} when its text is blank and the rule runs no command either.
+     *
+     * @param name the rule name; a shipped rule takes the values it lacks from the module
+     * @param rule the rule map
+     * @return the key, or {@code null} when the rule can be used
+     */
+    public static String unusableKey(String name, Map<String, Object> rule) {
+        if (AutoReplyConfig.isBuiltInRule(name, rule)) {
+            return null;
+        }
+        Object keyword = rule.get("keyword");
+        if (keyword == null || keyword.toString().isBlank()) {
+            return "keyword";
+        }
+        boolean blankText = !texts(rule.get("response")).isEmpty() && getResponse(rule).isEmpty();
+        return blankText && getCommands(rule).isEmpty() ? "response" : null;
     }
 
     /**
@@ -152,7 +173,7 @@ public class AutoReplyService {
      * @param rule the rule map
      * @return the commands that are text, or an empty list if none
      */
-    public List<String> getCommands(Map<String, Object> rule) {
+    public static List<String> getCommands(Map<String, Object> rule) {
         if (rule == null) {
             return Collections.emptyList();
         }

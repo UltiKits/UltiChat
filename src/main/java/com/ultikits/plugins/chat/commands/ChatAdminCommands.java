@@ -133,6 +133,12 @@ public class ChatAdminCommands extends BaseCommandExecutor {
      * @param response the whole response
      */
     void onAutoReplyAdd(CommandSender sender, String name, String response) {
+        // The framework hands over an empty array when the words of a <name...> parameter are left out.
+        if (response.isBlank()) {
+            messages.send(sender, messages.key("chat.autoreply.response.missing"));
+            messages.send(sender, messages.key("chat.help.admin.autoreply.add"));
+            return;
+        }
         if (name.indexOf(AutoReplyService.UNUSABLE_NAME_CHARACTER) >= 0) {
             // The configuration file stores the rule under its name as a path, so a '.' splits it
             // into two keys and the rule is renamed and disabled on the next read (UltiKits/UltiChat#25)
@@ -186,6 +192,11 @@ public class ChatAdminCommands extends BaseCommandExecutor {
      * @param keyword the whole keyword
      */
     void onAutoReplySetKeyword(CommandSender sender, String name, String keyword) {
+        if (keyword.isBlank()) {
+            messages.send(sender, messages.key("chat.autoreply.keyword.missing"));
+            messages.send(sender, messages.key("chat.help.admin.autoreply.setkeyword"));
+            return;
+        }
         Map<String, Map<String, Object>> rules = autoReplyService.getRules();
         if (rules.get(name) == null) {
             messages.send(sender, messages.key("chat.autoreply.not.found"), Arg.string("rule", name));
